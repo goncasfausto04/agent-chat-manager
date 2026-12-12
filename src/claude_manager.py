@@ -14,6 +14,8 @@ import re
 import secrets
 import shutil
 import socketserver
+import sqlite3
+import base64
 import sys
 import threading
 import time
@@ -34,6 +36,12 @@ ACTIVE_SECONDS = 120          # a session written to this recently may still be 
 IDLE_EXIT_SECONDS = 90        # quit when the browser tab has been gone this long
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 MEM_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.md$")
+XDG_DATA = Path(os.environ.get("XDG_DATA_HOME") or HOME / ".local" / "share")
+XDG_CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+OC_DB = XDG_DATA / "opencode" / "opencode.db"
+OC_RULES = XDG_CONFIG / "opencode" / "AGENTS.md"
+OC_PREFIX = "opencode:"
+OC_ID_RE = re.compile(r"^ses_[A-Za-z0-9]+$")
 
 last_ping = time.time()
 _cache = {}  # path -> (mtime, size, info)
@@ -226,6 +234,7 @@ def list_everything():
             "sessions": sorted(sessions, key=lambda s: s.get("mtime", 0), reverse=True),
             "memories": memories,
         })
+    out.extend(oc_projects())
     return out
 
 
@@ -246,6 +255,8 @@ def parse_frontmatter(path):
 
 
 def read_conversation(project, sid):
+    if project.startswith(OC_PREFIX):
+        return oc_read_conversation(sid)
     pdir = safe_project(project)
     if not UUID_RE.match(sid):
         raise ValueError("bad id")
@@ -283,6 +294,243 @@ def read_conversation(project, sid):
                                     or inp.get("pattern") or inp.get("url") or "")
                             msgs.append({"role": "tool", "text": f"{b.get('name')}: {str(hint)[:200]}", "ts": ts})
     return msgs
+
+
+# ---------------------------------------------------------------- opencode
+# opencode keeps everything in one SQLite database. Reads use a read-only connection; deletes first
+# copy every row belonging to the session (and its subagent child sessions) into the trash so a
+# restore can put them back exactly.
+
+def oc_available():
+    return OC_DB.is_file()
+
+
+def oc_connect(write=False):
+    if write:
+        c = sqlite3.connect(OC_DB, timeout=10)
+    else:
+        c = sqlite3.connect(f"file:{OC_DB}?mode=ro", uri=True, timeout=10)
+    c.row_factory = sqlite3.Row
+    return c
+
+
+def oc_has(c, table):
+    return c.execute("select 1 from sqlite_master where type='table' and name=?", (table,)).fetchone() is not None
+
+
+def oc_iso(ms):
+    if not ms:
+        return None
+    return time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(ms / 1000)) + ".%03dZ" % (ms % 1000)
+
+
+def oc_json(text):
+    try:
+        return json.loads(text)
+    except Exception:
+        return {}
+
+
+def oc_projects():
+    if not oc_available():
+        return []
+    try:
+        c = oc_connect()
+        if not oc_has(c, "session_v2"):
+            return []
+        stats = {r["session_id"]: r for r in c.execute(
+            "select session_id, sum(type='user') users, sum(length(data)) bytes from session_message group by session_id")}
+        parts = {r["session_id"]: r["bytes"] for r in c.execute(
+            "select session_id, sum(length(data)) bytes from session_part group by session_id")}
+        first = {}
+        for r in c.execute("select session_id, data from session_message where type='user' order by seq desc"):
+            first[r["session_id"]] = r["data"]          # ends up holding the earliest one
+        worktrees = {r["id"]: r["worktree"] for r in c.execute("select id, worktree from project")}
+        models = {}
+        for r in c.execute("select session_id, data from session_message where type='assistant' order by seq"):
+            m = oc_json(r["data"]).get("model") or {}
+            if isinstance(m, dict) and m.get("id"):
+                models[r["session_id"]] = m["id"]          # latest model used wins
+        projects = {}
+        now = time.time()
+        for r in c.execute("select * from session_v2 where parent_id is null order by time_updated desc"):
+            sid = r["id"]
+            prompt = (oc_json(first.get(sid, "{}")).get("text") or "").strip()
+            st = stats.get(sid)
+            busy = r["time_busy"] and (not r["time_idle"] or r["time_busy"] > r["time_idle"])
+            updated = (r["time_updated"] or 0) / 1000
+            pid = OC_PREFIX + r["project_id"]
+            label = worktrees.get(r["project_id"]) or r["directory"]
+            p = projects.setdefault(pid, {"name": pid, "label": label, "sessions": [], "memories": []})
+            p["sessions"].append({
+                "id": sid, "project": pid,
+                "title": r["title"] or (prompt[:80] or "(untitled)"),
+                "customTitle": None,
+                "firstPrompt": prompt[:300],
+                "source": "opencode",
+                "remote": bool(r["share_url"]),
+                "cwd": r["directory"],
+                "created": oc_iso(r["time_created"]),
+                "updated": oc_iso(r["time_updated"]),
+                "mtime": updated,
+                "active": bool(busy) or now - updated < ACTIVE_SECONDS,
+                "userMessages": (st["users"] if st else 0) or 0,
+                "assistantMessages": 0,
+                "size": ((st["bytes"] if st else 0) or 0) + (parts.get(sid) or 0),
+                "model": models.get(sid) or oc_model(r["model"]),
+            })
+        return list(projects.values())
+    except sqlite3.Error as e:
+        print("opencode database unreadable:", e)
+        return []
+
+
+def oc_model(v):
+    d = oc_json(v) if isinstance(v, str) and v.startswith("{") else v
+    if isinstance(d, dict):
+        return d.get("id") or d.get("modelID")
+    return d or None
+
+
+def oc_check_id(sid):
+    if not OC_ID_RE.match(sid or ""):
+        raise ValueError("bad opencode session id")
+
+
+def oc_read_conversation(sid):
+    oc_check_id(sid)
+    c = oc_connect()
+    parts = {}
+    for r in c.execute("select message_id, type, data from session_part where session_id=? order by message_id, ordinal", (sid,)):
+        parts.setdefault(r["message_id"], []).append(r)
+    msgs = []
+    for m in c.execute("select id, type, time_created, data from session_message where session_id=? order by seq", (sid,)):
+        ts = oc_iso(m["time_created"])
+        d = oc_json(m["data"])
+        if m["type"] == "user":
+            if (d.get("text") or "").strip():
+                msgs.append({"role": "user", "text": d["text"], "ts": ts})
+            continue
+        if m["type"] != "assistant":
+            continue
+        for p in parts.get(m["id"], []):
+            pd = oc_json(p["data"])
+            if p["type"] == "text" and (pd.get("text") or "").strip():
+                msgs.append({"role": "assistant", "text": pd["text"], "ts": ts})
+            elif p["type"] == "tool":
+                inp = (pd.get("state") or {}).get("input") or {}
+                hint = (inp.get("description") or inp.get("path") or inp.get("filePath") or inp.get("command")
+                        or inp.get("pattern") or inp.get("url") or "")
+                msgs.append({"role": "tool", "text": f"{pd.get('name')}: {str(hint)[:200]}", "ts": ts})
+        if not parts.get(m["id"]):              # older layout: text inside the message itself
+            for b in d.get("content") or []:
+                if isinstance(b, dict) and b.get("type") == "text" and (b.get("text") or "").strip():
+                    msgs.append({"role": "assistant", "text": b["text"], "ts": ts})
+    return msgs
+
+
+def oc_session_tree(c, sid):
+    ids, frontier = [sid], [sid]
+    while frontier:
+        q = ",".join("?" * len(frontier))
+        frontier = [r[0] for r in c.execute(f"select id from session_v2 where parent_id in ({q})", frontier)]
+        ids += [i for i in frontier if i not in ids]
+    return ids
+
+
+def oc_session_tables(c):
+    """Every table holding per-session rows, children before session_v2 itself."""
+    out = []
+    for (t,) in c.execute("select name from sqlite_master where type='table' and name not like 'sqlite_%'"):
+        cols = [r[1] for r in c.execute(f'pragma table_info("{t}")')]
+        if t != "session_v2" and "session_id" in cols:
+            out.append(t)
+    return out
+
+
+def oc_encode(v):
+    return {"__b64__": base64.b64encode(v).decode()} if isinstance(v, (bytes, bytearray)) else v
+
+
+def oc_decode(v):
+    return base64.b64decode(v["__b64__"]) if isinstance(v, dict) and "__b64__" in v else v
+
+
+def oc_delete_session(sid, force=False):
+    oc_check_id(sid)
+    c = oc_connect(write=True)
+    row = c.execute("select * from session_v2 where id=?", (sid,)).fetchone()
+    if not row:
+        raise ValueError("not found")
+    busy = row["time_busy"] and (not row["time_idle"] or row["time_busy"] > row["time_idle"])
+    if not force and (busy or time.time() - (row["time_updated"] or 0) / 1000 < ACTIVE_SECONDS):
+        raise ValueError("ACTIVE")
+    try:
+        c.execute("begin immediate")
+        ids = oc_session_tree(c, sid)
+        q = ",".join("?" * len(ids))
+        dump = {"session_v2": [dict(r) for r in c.execute(f"select * from session_v2 where id in ({q})", ids)]}
+        tables = oc_session_tables(c)
+        for t in tables:
+            dump[t] = [dict(r) for r in c.execute(f'select * from "{t}" where session_id in ({q})', ids)]
+        entry = trash_move([], "conversation", row["title"] or sid,
+                           {"project": OC_PREFIX + row["project_id"], "opencode": {"db": str(OC_DB), "sessions": ids}})
+        (TRASH / entry / "opencode-rows.json").write_text(json.dumps(
+            {t: [{k: oc_encode(v) for k, v in r.items()} for r in rows] for t, rows in dump.items()}))
+        for t in tables:
+            c.execute(f'delete from "{t}" where session_id in ({q})', ids)
+        c.execute(f"delete from session_v2 where id in ({q})", ids)
+        c.commit()
+        return entry
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def oc_restore(entry):
+    dump = json.loads((entry / "opencode-rows.json").read_text())
+    c = oc_connect(write=True)
+    try:
+        c.execute("begin immediate")
+        order = ["session_v2", "session_message"] + [t for t in dump if t not in ("session_v2", "session_message")]
+        for t in order:
+            if not dump.get(t) or not oc_has(c, t):
+                continue
+            cols_now = {r[1] for r in c.execute(f'pragma table_info("{t}")')}
+            for r in dump[t]:
+                keys = [k for k in r if k in cols_now]
+                c.execute(f'insert into "{t}" ({",".join(chr(34) + k + chr(34) for k in keys)}) '
+                          f'values ({",".join("?" * len(keys))})', [oc_decode(r[k]) for k in keys])
+        c.commit()
+    except sqlite3.IntegrityError:
+        c.rollback()
+        raise ValueError("this opencode session already exists, not overwriting")
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+
+
+def oc_rename_session(sid, title):
+    oc_check_id(sid)
+    title = title.strip().replace("\n", " ")[:200]
+    if not title:
+        raise ValueError("empty title")
+    c = oc_connect(write=True)
+    with c:
+        if c.execute("update session_v2 set title=? where id=?", (title, sid)).rowcount != 1:
+            raise ValueError("not found")
+    c.close()
+
+
+def oc_rules_info():
+    return {"available": oc_available() or OC_RULES.parent.is_dir(), "path": str(OC_RULES),
+            "exists": OC_RULES.is_file(),
+            "size": OC_RULES.stat().st_size if OC_RULES.is_file() else 0,
+            "mtime": OC_RULES.stat().st_mtime if OC_RULES.is_file() else None}
 
 
 # ---------------------------------------------------------------- trash
@@ -327,6 +575,8 @@ def trash_entry(eid):
 def trash_restore(eid):
     e = trash_entry(eid)
     meta = json.loads((e / "meta.json").read_text())
+    if meta.get("opencode"):
+        oc_restore(e)
     for it in meta["items"]:
         dest = Path(it["from"])
         if dest.exists():
@@ -354,6 +604,8 @@ def trash_purge(eid=None):
 # ---------------------------------------------------------------- actions
 
 def delete_session(project, sid, force=False):
+    if project.startswith(OC_PREFIX):
+        return oc_delete_session(sid, force)
     pdir = safe_project(project)
     if not UUID_RE.match(sid):
         raise ValueError("bad id")
@@ -369,6 +621,8 @@ def delete_session(project, sid, force=False):
 
 
 def rename_session(project, sid, title):
+    if project.startswith(OC_PREFIX):
+        return oc_rename_session(sid, title)
     pdir = safe_project(project)
     if not UUID_RE.match(sid):
         raise ValueError("bad id")
@@ -456,7 +710,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
         last_ping = time.time()
         try:
             if u.path == "/api/all":
-                return self._send(200, {"projects": list_everything(), "trash": trash_list()})
+                return self._send(200, {"projects": list_everything(), "trash": trash_list(),
+                                        "opencode": {"available": oc_available(), "rules": oc_rules_info()}})
+            if u.path == "/api/oc-rules":
+                return self._send(200, {"content": OC_RULES.read_text(encoding="utf-8") if OC_RULES.is_file() else ""})
             if u.path == "/api/conversation":
                 return self._send(200, {"messages": read_conversation(q["project"], q["id"])})
             if u.path == "/api/memory":
@@ -492,6 +749,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 rename_session(b["project"], b["id"], b["title"])
             elif p == "/api/save-memory":
                 write_memory(b["project"], b["name"], b["content"], b.get("create", False))
+            elif p == "/api/save-oc-rules":
+                OC_RULES.parent.mkdir(parents=True, exist_ok=True)
+                OC_RULES.write_text(b["content"], encoding="utf-8")
+            elif p == "/api/delete-oc-rules":
+                if not OC_RULES.is_file():
+                    raise ValueError("not found")
+                return self._send(200, {"trash": [trash_move([OC_RULES], "memory", "opencode AGENTS.md", {"project": "opencode-global"})]})
             elif p == "/api/delete-memory":
                 return self._send(200, {"trash": [delete_memory(b["project"], b["name"])]})
             elif p == "/api/trash/restore":

@@ -8,13 +8,13 @@
   :root {
     --bg: #f6f5f1; --panel: #fff; --side: #efede6; --ink: #1f1e1b; --muted: #6b6860; --line: #e2dfd5;
     --hover: #0000000a; --accent: #c4623d; --accent-soft: #c4623d1f; --danger: #b3261e; --ok: #2e7d4f;
-    --terminal: #3b6ea8; --vscode: #2f8f9d; --app: #c4623d; --other: #7a7468;
+    --terminal: #3b6ea8; --vscode: #2f8f9d; --app: #c4623d; --opencode: #7c5cc4; --other: #7a7468;
     --radius: 10px;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #1b1a17; --panel: #24231f; --side: #201f1b; --ink: #ecebe6; --muted: #a29e93; --line: #37352f;
             --hover: #ffffff0d; --accent: #e07b55; --accent-soft: #e07b5526; --danger: #ef6b62; --ok: #5cc28a;
-            --terminal: #7aa7dc; --vscode: #6cc3cf; --app: #e48a64; --other: #a8a293; }
+            --terminal: #7aa7dc; --vscode: #6cc3cf; --app: #e48a64; --opencode: #a68cf0; --other: #a8a293; }
   }
   :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
@@ -220,6 +220,7 @@ const SRC = {
   terminal: { name: "Terminal", label: "Created in terminal", color: "var(--terminal)", ico: "⌨" },
   vscode:   { name: "VS Code",  label: "Created in VS Code",  color: "var(--vscode)",   ico: "⧉" },
   app:      { name: "Claude app", label: "Created in Claude app", color: "var(--app)",  ico: "✱" },
+  opencode: { name: "opencode", label: "Created in opencode", color: "var(--opencode)", ico: "◇" },
   other:    { name: "Other",    label: "Other / unknown origin", color: "var(--other)", ico: "?" },
 };
 const srcKey = s => (SRC[s] && s !== "other" ? s : "other");
@@ -317,7 +318,8 @@ async function load() {
   render();
 }
 const allSessions = () => data.projects.flatMap(p => p.sessions.map(s => ({ ...s, label: p.label })));
-const inProject = p => !state.project || p.name === state.project;
+const inProject = p => !state.project || p.label === state.project;
+const isOc = p => p.name.startsWith("opencode:");
 function matchQ(...fields) {
   if (!state.q) return true;
   const words = state.q.toLowerCase().split(/\s+/);
@@ -342,31 +344,33 @@ function renderSidebar() {
 
   const count = p => state.tab === "mem" ? p.memories.length
     : p.sessions.filter(s => state.src === "all" || srcKey(s.source) === state.src).length;
-  const projs = data.projects.map(p => ({ p, n: count(p) })).filter(x => x.n || state.project === x.p.name)
-    .sort((a, b) => shortName(a.p.label).localeCompare(shortName(b.p.label)));
+  const byLabel = new Map();
+  for (const p of data.projects) byLabel.set(p.label, (byLabel.get(p.label) || 0) + count(p));
+  const projs = [...byLabel].map(([label, n]) => ({ label, n })).filter(x => x.n || state.project === x.label)
+    .sort((a, b) => shortName(a.label).localeCompare(shortName(b.label)));
   const total = projs.reduce((a, x) => a + x.n, 0);
   const mk = (name, label, title, n) => el("button", { class: "projbtn" + (state.project === name ? " on" : ""), title,
       onclick: () => { state.project = state.project === name ? null : name; render(); } },
     el("span", { class: "nm" }, label), el("span", { class: "n" }, n));
   $("#projects").replaceChildren(...(state.tab === "trash"
     ? [el("div", { class: "hint", style: "margin:4px 10px" }, "Everything you delete lands in the trash first.")]
-    : [mk(null, "All projects", "Show everything", total), ...projs.map(({ p, n }) => mk(p.name, shortName(p.label), p.label, n))]));
+    : [mk(null, "All projects", "Show everything", total), ...projs.map(({ label, n }) => mk(label, shortName(label), label, n))]));
 }
 
 /* ---------- topbar ---------- */
 function renderTopbar() {
-  const proj = data.projects.find(p => p.name === state.project);
   const titles = { conv: "Conversations", mem: "Memories", trash: "Trash" };
-  $("#heading").replaceChildren(titles[state.tab], ...(proj && state.tab !== "trash" ? [el("small", { title: proj.label }, "in " + proj.label)] : []));
+  $("#heading").replaceChildren(titles[state.tab], ...(state.project && state.tab !== "trash" ? [el("small", { title: state.project }, "in " + state.project)] : []));
   $("#q").placeholder = { conv: "Search titles and prompts…", mem: "Search memories…", trash: "Search trash…" }[state.tab];
 
   const seg = $("#srcSeg");
   seg.style.display = state.tab === "conv" ? "" : "none";
   $("#sort").style.display = state.tab === "conv" ? "" : "none";
   if (state.tab !== "conv") return;
-  const ss = allSessions().filter(s => !state.project || s.project === state.project);
+  const ss = allSessions().filter(s => !state.project || s.label === state.project);
   const n = k => ss.filter(s => srcKey(s.source) === k).length;
-  const opts = [["all", "All", null, ss.length], ...["terminal", "vscode", "app"].map(k => [k, SRC[k].name, SRC[k].color, n(k)])];
+  const kinds = ["terminal", "vscode", "app"].concat(data.opencode?.available || n("opencode") ? ["opencode"] : []);
+  const opts = [["all", "All", null, ss.length], ...kinds.map(k => [k, SRC[k].name, SRC[k].color, n(k)])];
   if (n("other")) opts.push(["other", "Other", SRC.other.color, n("other")]);
   seg.replaceChildren(...opts.map(([k, name, color, c]) =>
     el("button", { class: state.src === k ? "on" : "", onclick: () => { state.src = k; render(); } },
@@ -376,13 +380,13 @@ function renderTopbar() {
 /* ---------- conversations ---------- */
 function renderConversations(box) {
   const list = sortSessions(allSessions().filter(s =>
-    (!state.project || s.project === state.project) &&
+    (!state.project || s.label === state.project) &&
     (state.src === "all" || srcKey(s.source) === state.src) &&
     matchQ(s.title, s.firstPrompt, s.label, s.id)));
 
   if (!list.length) return box.append(emptyState(state.q ? "🔍" : "💬", state.q ? `Nothing matches “${state.q}”.` : "No conversations here."));
 
-  for (const k of ["terminal", "vscode", "app", "other"]) {
+  for (const k of ["terminal", "vscode", "app", "opencode", "other"]) {
     const group = list.filter(s => srcKey(s.source) === k);
     if (!group.length) continue;
     const allSel = group.every(s => selected.has(key(s)));
@@ -422,6 +426,7 @@ function convItem(s) {
     el("span", { title: "Started " + fmtDate(s.created) + "\nLast active " + fmtDate(s.updated || s.mtime) }, ago(s.updated || s.mtime)),
     el("span", {}, plural(s.userMessages ?? 0, "prompt")),
     el("span", {}, fmtSize(s.size)),
+    s.model ? el("span", { title: "Model" }, "🤖 " + s.model) : null,
     s.active ? el("span", { class: "pill", style: "color:var(--ok)", title: "Written to in the last 2 minutes, probably still open" }, "● open") : null,
     s.remote ? el("span", { class: "pill", style: "color:var(--muted)", title: "Was used via Remote Control" }, "remote") : null,
   ].filter(Boolean);
@@ -495,8 +500,21 @@ async function openConv(s) {
 /* ---------- memories ---------- */
 function renderMemories(box) {
   let any = false;
-  const projs = data.projects.filter(inProject)
+  const projs = data.projects.filter(p => inProject(p) && !isOc(p))
     .sort((a, b) => shortName(a.label).localeCompare(shortName(b.label)));
+  const rules = data.opencode?.rules;
+  if (rules?.available && !state.project && matchQ("opencode agents.md rules instructions")) {
+    any = true;
+    box.append(el("div", { class: "section" },
+      el("h2", {}, el("span", { class: "dot", style: "background:var(--opencode)" }), "opencode · global rules"), el("div", { class: "line" })));
+    box.append(el("div", { class: "mem-grid" }, rules.exists
+      ? el("div", { class: "card", tabindex: 0, onclick: openOcRules, onkeydown: e => e.key === "Enter" && openOcRules() },
+          el("div", { class: "t" }, "📋 AGENTS.md", el("span", { class: "pill", style: "color:var(--opencode)" }, "opencode")),
+          el("div", { class: "d" }, "Instructions opencode reads at the start of every session, in every project."),
+          el("div", { class: "f" }, `AGENTS.md · edited ${ago(rules.mtime)}`))
+      : el("div", { class: "card add", tabindex: 0, onclick: openOcRules },
+          "+ Create opencode rules (AGENTS.md)")));
+  }
   for (const p of projs) {
     const mems = p.memories.filter(m => matchQ(m.name, m.meta.name, m.meta.description, p.label))
       .sort((a, b) => (a.name === "MEMORY.md") - (b.name === "MEMORY.md") || b.mtime - a.mtime);
@@ -517,6 +535,44 @@ function renderMemories(box) {
   }
   if (!any) box.append(emptyState("🧠", state.q ? `No memories match “${state.q}”.` : "No memories yet."));
   else box.append(el("p", { class: "hint" }, "Deleting a memory also removes its line from the project's MEMORY.md index. Undo / Restore puts it back."));
+}
+
+async function openOcRules() {
+  let content = "";
+  try { content = (await api("/api/oc-rules")).content; } catch (e) { return toast(e.message, { err: true }); }
+  const isNew = !data.opencode.rules.exists;
+  if (isNew) content = "# Rules for opencode\n\nWrite instructions here that opencode should follow in every session.\n";
+  let saved = isNew ? null : content;
+  const d = $("#dlg");
+  const ta = el("textarea", { class: "raw", spellcheck: "true" }); ta.value = content;
+  const dirtyEl = el("span", {});
+  const isDirty = () => ta.value !== saved;
+  const refresh = () => dirtyEl.replaceChildren(isDirty() ? el("span", { class: "dirty" }, isNew && saved === null ? "● Not created yet" : "● Unsaved changes") : "No unsaved changes");
+  ta.addEventListener("input", refresh);
+  const save = async () => {
+    try { await api("/api/save-oc-rules", { content: ta.value }); saved = ta.value; refresh(); toast("Saved"); load(); }
+    catch (e) { toast(e.message, { err: true }); } };
+  const guardedClose = async () => {
+    if (!isDirty() || await ask({ title: "Discard changes?", text: "You have unsaved changes to AGENTS.md.", ok: "Discard", danger: true })) d.close(); };
+  d.replaceChildren(
+    el("div", { class: "dh" },
+      el("div", { class: "tt" }, el("h3", {}, "opencode global rules"), el("div", { class: "sub" }, data.opencode.rules.path)),
+      el("button", { class: "icon", title: "Close (Esc)", onclick: guardedClose }, "✕")),
+    el("div", { class: "db" },
+      el("p", { class: "hint", style: "margin:0 0 10px" }, "Plain Markdown. opencode adds this to every session, like CLAUDE.md does for Claude Code."), ta),
+    el("div", { class: "df" }, el("div", { class: "left" }, dirtyEl),
+      isNew ? null : el("button", { class: "btn danger", onclick: async () => {
+        d.close();
+        try { const r = await api("/api/delete-oc-rules", {});
+              toast("AGENTS.md moved to trash", { action: { label: "Undo", run: () => undo(r.trash) } }); }
+        catch (e) { toast(e.message, { err: true }); }
+        load(); } }, "🗑️ Delete"),
+      el("button", { class: "btn primary", onclick: save, title: "Ctrl+S" }, isNew ? "Create" : "Save")));
+  d.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } };
+  d.oncancel = e => { if (isDirty()) { e.preventDefault(); guardedClose(); } };
+  d.onclose = () => { d.onkeydown = d.oncancel = d.onclose = null; };
+  refresh();
+  d.showModal(); ta.focus();
 }
 
 const TYPES = ["user", "feedback", "project", "reference"];
@@ -668,7 +724,7 @@ function renderTrash(box) {
     return el("div", { class: "item", style: "grid-template-columns:26px 1fr auto; cursor:default" },
       el("span", { style: "font-size:17px" }, t.kind === "memory" ? "🧠" : "💬"),
       el("div", { style: "min-width:0" }, el("div", { class: "t" }, t.label),
-        el("div", { class: "m" }, `${t.kind === "memory" ? "Memory" : "Conversation"} · 📁 ${shortName(proj ? proj.label : t.project)} · deleted ${ago(t.deleted)}`)),
+        el("div", { class: "m" }, `${t.kind === "memory" ? "Memory" : "Conversation"}${t.opencode || t.project === "opencode-global" ? " (opencode)" : ""} · 📁 ${t.project === "opencode-global" ? "global" : shortName(proj ? proj.label : t.project)} · deleted ${ago(t.deleted)}`)),
       el("div", { style: "display:flex; gap:6px" },
         el("button", { class: "btn", onclick: async () => { try { await api("/api/trash/restore", { id: t.id }); toast("Restored"); } catch (e) { toast(e.message, { err: true }); } load(); } }, "↩ Restore"),
         el("button", { class: "icon del", title: "Delete forever", onclick: async () => {

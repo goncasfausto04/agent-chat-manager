@@ -1,11 +1,12 @@
 # Claude Code Manager
 
-A small desktop app for Linux to tidy up your [Claude Code](https://claude.com/claude-code) data in `~/.claude/projects`:
+A small desktop app for Linux to tidy up your [Claude Code](https://claude.com/claude-code) data in `~/.claude/projects`, and your [opencode](https://opencode.ai) sessions too:
 
-- **Conversations**, grouped by where they were started: **Terminal**, **VS Code** or the **Claude app**.
+- **Conversations**, grouped by where they were started: **Terminal**, **VS Code**, the **Claude app** or **opencode**.
   Read them, rename them, or delete them one at a time or in bulk.
 - **Memories**: edit them in a simple form (name, type, description, text), create new ones, or delete them.
   Deleting a memory also removes its line from the project's `MEMORY.md` index.
+- **opencode rules**: edit opencode's global `AGENTS.md` (its equivalent of `CLAUDE.md`) from the Memories tab.
 - **Trash**: nothing is deleted straight away. Everything goes to a trash you can restore from (and there's an **Undo** right after you delete).
 
 It runs in its own native window (GTK + WebKit). Close the window and it's gone. There's no terminal and no browser tab.
@@ -54,7 +55,9 @@ python3 src/claude_manager.py --debug     # native window with the WebKit inspec
 - **Where a conversation came from** is read from the `entrypoint` field Claude Code writes into each transcript: `cli` means terminal and `claude-vscode` means VS Code. Claude desktop-app sessions are recognised by their workspace living under `~/.config/Claude`.
 - **Deleting a conversation** moves its `.jsonl` transcript, its folder (tool outputs, subagent logs) and its `~/.claude/file-history/<id>` snapshots into `~/.local/share/claude-manager/trash`.
   Conversations written to in the last 2 minutes are flagged as probably still open, and the app asks before deleting them.
-- **Renaming** appends a `custom-title` record to the transcript. The original content isn't changed.
+- **opencode** sessions are read from opencode's SQLite database (`~/.local/share/opencode/opencode.db`).
+  Deleting one first copies every row that belongs to it, including subagent child sessions, into the trash, so a restore puts them back exactly.
+- **Renaming** a Claude Code conversation appends a `custom-title` record to the transcript. The original content isn't changed.
 - **Editing a memory in the form** rewrites only the `name`, `description` and `type` fields. Any other front-matter fields are kept exactly as they were.
 
 ## Shortcuts
