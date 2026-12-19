@@ -2,19 +2,19 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Claude Code Manager</title>
+<title>Agent Chat Manager</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
-    --bg: #f6f5f1; --panel: #fff; --side: #efede6; --ink: #1f1e1b; --muted: #6b6860; --line: #e2dfd5;
-    --hover: #0000000a; --accent: #c4623d; --accent-soft: #c4623d1f; --danger: #b3261e; --ok: #2e7d4f;
-    --terminal: #3b6ea8; --vscode: #2f8f9d; --app: #c4623d; --opencode: #7c5cc4; --other: #7a7468;
+    --bg: #f6f6f7; --panel: #fff; --side: #eeeef0; --ink: #141418; --muted: #65656f; --line: #dedee3;
+    --hover: #0000000a; --accent: #c71936; --accent-soft: #c719361f; --danger: #b3261e; --ok: #2e7d4f;
+    --terminal: #3b6ea8; --vscode: #2f8f9d; --app: #c71936; --opencode: #7c5cc4; --other: #7a7468;
     --radius: 10px;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #1b1a17; --panel: #24231f; --side: #201f1b; --ink: #ecebe6; --muted: #a29e93; --line: #37352f;
-            --hover: #ffffff0d; --accent: #e07b55; --accent-soft: #e07b5526; --danger: #ef6b62; --ok: #5cc28a;
-            --terminal: #7aa7dc; --vscode: #6cc3cf; --app: #e48a64; --opencode: #a68cf0; --other: #a8a293; }
+    :root { --bg: #0c0c0e; --panel: #17171b; --side: #111114; --ink: #f4f4f6; --muted: #ababB5; --line: #303036;
+            --hover: #ffffff0d; --accent: #ff5268; --accent-soft: #ff526826; --danger: #ef6b62; --ok: #5cc28a;
+            --terminal: #7aa7dc; --vscode: #6cc3cf; --app: #ff8291; --opencode: #a68cf0; --other: #a8a293; }
   }
   :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
@@ -61,11 +61,11 @@
   .search input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
   .search .mag { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
   .search kbd { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); }
-  .seg { display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
+  .seg { order: 2; flex-wrap: wrap; display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
   .seg button { border: 0; background: none; padding: 5px 11px; border-radius: 7px; cursor: pointer; display: flex; gap: 6px;
                 align-items: center; white-space: nowrap; }
   .seg button:hover { background: var(--hover); }
-  .seg button.on { background: var(--ink); color: var(--panel); }
+  .seg button.on { background: #be1633; color: white; }
   .seg .n { font-size: 11.5px; opacity: .7; }
   .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
   select { font: inherit; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
@@ -73,7 +73,7 @@
 
   .btn { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
   .btn:hover { border-color: var(--muted); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary { background: #be1633; border-color: var(--accent); color: #fff; }
   .btn.danger { color: var(--danger); }
   .btn.danger.solid { background: var(--danger); border-color: var(--danger); color: #fff; }
   .btn:disabled { opacity: .45; cursor: default; }
@@ -172,11 +172,50 @@
   .toast.err { background: var(--danger); color: #fff; }
   .toast button { background: none; border: 0; color: var(--accent); font-weight: 700; cursor: pointer; padding: 2px 6px; }
   .toast.err button { color: #fff; }
+  .brand { padding:20px 16px; gap:10px; letter-spacing:-.3px; }
+  .brand svg { width:32px; height:32px; }
+  .glyph { width:18px; height:18px; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round; fill:none; vertical-align:middle; }
+  .navbtn { padding:10px 12px; margin-bottom:3px; }
+  .navbtn.on { background:var(--accent-soft); color:var(--accent); box-shadow:none; }
+  .navbtn.on .n { color:inherit; }
+  .seg { flex-basis:100%; border:0; background:none; padding:0; gap:4px; }
+  .seg button { padding:6px 10px; color:var(--muted); }
+  .seg button.on { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .search { max-width:none; }
+  .section:first-child { margin-top:12px; }
+  .section label { color:var(--ink); }
+  .section input,.item input[type=checkbox] { margin:0; width:17px; height:17px; accent-color:#cc193b; opacity:.8; }
+  .selection-tip { color:var(--muted); font-size:12px; }
+  .item { user-select:none; grid-template-columns:20px minmax(0,1fr) auto; gap:10px; padding:14px 16px; }
+  .item .m { margin-top:3px; }
+  .item.sel { box-shadow:inset 3px 0 var(--accent); background:var(--accent-soft); }
+  .item .acts { align-items:center; }
+  .item .acts .btn { border:none; background:none; color:var(--muted); }
+  .item .acts .btn:hover { color:var(--ink); background:var(--hover); }
+  .item:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .bulk { background:var(--panel); border:1px solid var(--line); color:var(--ink); box-shadow:0 6px 32px #0004; white-space:nowrap; }
+  .bulk .btn { color:var(--ink); border-color:var(--line); }
+  .bulk .btn.danger { background:#bd1634; border-color:#bd1634; }
+  .content { padding-bottom:110px; }
+  @media (max-width:950px) {
+    body { grid-template-columns:200px minmax(0,1fr); }
+    .brand { font-size:13px; padding:16px 10px; gap:6px; }
+    .brand svg { width:24px; }
+    .topbar,.content { padding-left:14px; padding-right:14px; }
+    .selection-tip,.item .s { display:none; }
+    .bulk { left:calc(50% + 100px); }
+  }
 </style>
 </head>
 <body>
 <aside>
-  <div class="brand"><span class="logo">✱</span> Claude Code Manager</div>
+  <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="31" fill="#121216" stroke="#36363e" stroke-width="3"/>
+  <path d="M37 24h57a14 14 0 0 1 14 14v32a14 14 0 0 1-14 14H67L45 101V84h-8a14 14 0 0 1-14-14V38a14 14 0 0 1 14-14Z" fill="#f32348"/>
+  <path d="M24 50h53a10 10 0 0 1 10 10v27a10 10 0 0 1-10 10H45l-20 14V97a10 10 0 0 1-10-10V60a10 10 0 0 1 9-10Z" fill="#fafafa" stroke="#121216" stroke-width="5"/>
+  <path d="m33 65 9 9-9 9m20-1h15" stroke="#15151a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>
+ Agent Chat Manager</div>
   <div class="nav" id="nav"></div>
   <div class="side-h">Projects</div>
   <div class="projects" id="projects"></div>
@@ -188,10 +227,21 @@
 
 <main id="mainScroll">
   <div class="topbar">
-    <h1 id="heading"></h1>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
+      <h1 id="heading" style="min-width:0;margin:0"></h1>
+      <button class="btn" id="update" style="flex:none">↓ Check for updates</button>
+    </div>
     <div class="controls">
       <div class="search"><span class="mag">⌕</span><input id="q" type="search" placeholder="Search…" autocomplete="off"><kbd>/</kbd></div>
       <div class="seg" id="srcSeg"></div>
+      <button class="btn" id="hiddenChats" hidden></button>
+      <select id="age" aria-label="Last activity">
+        <option value="0">Any age</option>
+        <option value="7">Older than 7 days</option>
+        <option value="30">Older than 30 days</option>
+        <option value="90">Older than 90 days</option>
+        <option value="365">Older than a year</option>
+      </select>
       <select id="sort" title="Sort">
         <option value="recent">Last active</option>
         <option value="created">Newest started</option>
@@ -205,9 +255,9 @@
 </main>
 
 <div class="bulk" id="bulk">
-  <span id="bulkCount"></span>
-  <button class="btn" id="bulkNone">Clear</button>
-  <button class="btn danger" id="bulkDel">🗑️ Delete</button>
+  <span id="bulkCount" aria-live="polite"></span>
+  <button class="btn" id="bulkNone" title="Escape">Clear</button>
+  <button class="btn danger" id="bulkDel">Move to Trash</button>
 </div>
 
 <dialog id="dlg"></dialog>
@@ -217,17 +267,95 @@
 <script>
 const TOKEN = "__TOKEN__";
 const SRC = {
-  terminal: { name: "Terminal", label: "Created in terminal", color: "var(--terminal)", ico: "⌨" },
-  vscode:   { name: "VS Code",  label: "Created in VS Code",  color: "var(--vscode)",   ico: "⧉" },
-  app:      { name: "Claude app", label: "Created in Claude app", color: "var(--app)",  ico: "✱" },
+  terminal: { name: "Terminal", label: "Claude Code · Terminal", color: "var(--terminal)", ico: "⌨" },
+  vscode:   { name: "VS Code",  label: "Claude Code · VS Code",  color: "var(--vscode)",   ico: "⧉" },
+  app:      { name: "Claude app", label: "Claude Code · Desktop", color: "var(--app)",  ico: "✱" },
   opencode: { name: "opencode", label: "Created in opencode", color: "var(--opencode)", ico: "◇" },
-  other:    { name: "Other",    label: "Other / unknown origin", color: "var(--other)", ico: "?" },
+  codex: { name: "Codex", label: "Codex", color: "#18aa88" },
+  antigravity: { name: "Antigravity", label: "Google Antigravity", color: "#5686ed" },
+  other:    { name: "Other",    label: "Claude Code · Other", color: "var(--other)", ico: "?" },
 };
 const srcKey = s => (SRC[s] && s !== "other" ? s : "other");
+
+const provider = s => ["codex", "antigravity", "opencode"].includes(s.source) ? s.source : "claude";
+const matchesSource = s => state.src === "all" || (provider(s) === state.src &&
+  (state.src !== "claude" || !state.origin || srcKey(s.source) === state.origin));
 
 let data = { projects: [], trash: [] };
 const state = { tab: "conv", src: "all", project: null, q: "", sort: "recent" };
 const selected = new Map();
+let anchor = null;
+let visible = [];
+
+function clearSelection() {
+  selected.clear();
+  anchor = null;
+}
+
+function toggleChat(s, range) {
+  const end = visible.findIndex(row => key(row) === key(s));
+  if (end < 0) return;
+  const start = visible.findIndex(row => key(row) === anchor);
+  if (range && start >= 0 && start !== end) {
+    for (const row of visible.slice(Math.min(start,end), Math.max(start,end)+1))
+      selected.set(key(row), row);
+  } else {
+    if (selected.has(key(s))) selected.delete(key(s));
+    else selected.set(key(s), s);
+    anchor = selected.has(key(s)) ? key(s) : null;
+  }
+  syncSelection();
+}
+
+function selectVisible(checked) {
+  clearSelection();
+  if (checked) for (const row of visible) selected.set(key(row),row);
+  syncSelection();
+}
+
+function syncSelection() {
+  const all = $("#selectVisible");
+  if (all) {
+    all.checked = visible.length > 0 && visible.length === selected.size;
+    all.indeterminate = selected.size > 0 && !all.checked;
+  }
+  for (const cb of document.querySelectorAll(".chat-check")) {
+    cb.checked = selected.has(cb.dataset.key);
+    cb.closest(".item").classList.toggle("sel", cb.checked);
+  }
+  document.body.classList.toggle("selecting", selected.size > 0);
+  $("#bulk").classList.toggle("show", selected.size > 0 && state.tab === "conv");
+  $("#bulkCount").textContent = selected.size + " selected · " +
+    fmtSize([...selected.values()].reduce((sum,s) => sum + (s.size || 0), 0));
+}
+
+function switchTab(tab) {
+  state.tab = tab;
+  state.showHidden = false;
+  clearSelection();
+  $("#q").value = state.q = "";
+  render();
+  $("#mainScroll").scrollTop = 0;
+}
+
+function navIcon(name) {
+  const paths = {
+    conv:"M3 4h18v13H9l-6 4z M7 9h10M7 13h6",
+    mem:"M5 3h14v18l-7-5-7 5z",
+    storage:"M3 14h18v7H3z M3 14l4-11h10l4 11 M7 17.5h2",
+    trash:"M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7",
+    edit:"M4 16L16 4l4 4L8 20H4z M13 7l4 4"
+  };
+  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
+  svg.setAttribute("viewBox","0 0 24 24");
+  svg.setAttribute("class","glyph");
+  svg.setAttribute("aria-hidden","true");
+  const path = document.createElementNS(svg.namespaceURI,"path");
+  path.setAttribute("d",paths[name]);
+  svg.append(path);
+  return svg;
+}
+
 let renaming = null;
 
 const $ = s => document.querySelector(s);
@@ -314,7 +442,11 @@ function ask({ title, text, ok = "OK", danger = false, input = null }) {
 
 /* ---------- data ---------- */
 async function load() {
-  try { data = await api("/api/all"); } catch (e) { toast(e.message, { err: true }); }
+  try { data = await api("/api/all");
+    const sessions = data.projects.flatMap(p => p.sessions);
+    data.hidden = sessions.filter(s => s.hidden);
+    for (const p of data.projects) p.sessions = p.sessions.filter(s => !s.hidden);
+    if (!data.hidden.length) state.showHidden = false; } catch (e) { toast(e.message, { err: true }); }
   render();
 }
 const allSessions = () => data.projects.flatMap(p => p.sessions.map(s => ({ ...s, label: p.label })));
@@ -337,20 +469,20 @@ function sortSessions(list) {
 /* ---------- sidebar ---------- */
 function renderSidebar() {
   const nConv = allSessions().length, nMem = data.projects.reduce((a, p) => a + p.memories.length, 0);
-  const nav = [["conv", "💬", "Conversations", nConv], ["mem", "🧠", "Memories", nMem], ["trash", "🗑️", "Trash", data.trash.length]];
-  $("#nav").replaceChildren(...nav.map(([k, ico, name, n]) =>
-    el("button", { class: "navbtn" + (state.tab === k ? " on" : ""), onclick: () => { state.tab = k; selected.clear(); render(); $("#mainScroll").scrollTop = 0; } },
-      el("span", { class: "ico" }, ico), name, el("span", { class: "n" }, n || ""))));
+  const nav = [["conv", "Conversations", nConv], ["mem", "Memories", nMem], ["storage", "Storage", 0], ["trash", "Trash", data.trash.length]];
+  $("#nav").replaceChildren(...nav.map(([k, name, n]) =>
+    el("button", { class: "navbtn" + (state.tab === k ? " on" : ""), onclick: () => { switchTab(k); } },
+      navIcon(k), name, el("span", { class: "n" }, n || ""))));
 
   const count = p => state.tab === "mem" ? p.memories.length
-    : p.sessions.filter(s => state.src === "all" || srcKey(s.source) === state.src).length;
+    : p.sessions.filter(matchesSource).length;
   const byLabel = new Map();
   for (const p of data.projects) byLabel.set(p.label, (byLabel.get(p.label) || 0) + count(p));
   const projs = [...byLabel].map(([label, n]) => ({ label, n })).filter(x => x.n || state.project === x.label)
     .sort((a, b) => shortName(a.label).localeCompare(shortName(b.label)));
   const total = projs.reduce((a, x) => a + x.n, 0);
   const mk = (name, label, title, n) => el("button", { class: "projbtn" + (state.project === name ? " on" : ""), title,
-      onclick: () => { state.project = state.project === name ? null : name; render(); } },
+      onclick: () => { state.project = state.project === name ? null : name; state.showHidden = false; clearSelection(); render(); } },
     el("span", { class: "nm" }, label), el("span", { class: "n" }, n));
   $("#projects").replaceChildren(...(state.tab === "trash"
     ? [el("div", { class: "hint", style: "margin:4px 10px" }, "Everything you delete lands in the trash first.")]
@@ -359,56 +491,80 @@ function renderSidebar() {
 
 /* ---------- topbar ---------- */
 function renderTopbar() {
-  const titles = { conv: "Conversations", mem: "Memories", trash: "Trash" };
-  $("#heading").replaceChildren(titles[state.tab], ...(state.project && state.tab !== "trash" ? [el("small", { title: state.project }, "in " + state.project)] : []));
+  const titles = { storage:"Storage", conv: "Conversations", mem: "Memories", trash: "Trash" };
+  $("#heading").replaceChildren(titles[state.tab], ...(state.project && ["mem","conv"].includes(state.tab) ? [el("small", { title: state.project }, "in " + state.project)] : []));
   $("#q").placeholder = { conv: "Search titles and prompts…", mem: "Search memories…", trash: "Search trash…" }[state.tab];
 
+  $(".controls").style.display = state.tab === "storage" ? "none" : "";
+  $("#projects").style.display = state.tab === "storage" ? "none" : "";
+  $(".side-h").style.display = state.tab === "storage" ? "none" : "";
+  $("#age").style.display = state.tab === "conv" ? "" : "none";
+  const hidden = $("#hiddenChats");
+  hidden.style.display = state.tab === "conv" && data.hidden?.length ? "" : "none";
+  hidden.hidden = false;
+  hidden.textContent = state.showHidden ? "Back to chats" : "Hidden (" + (data.hidden?.length || 0) + ")";
+  hidden.onclick = () => { state.showHidden = !state.showHidden; clearSelection(); render(); };
   const seg = $("#srcSeg");
   seg.style.display = state.tab === "conv" ? "" : "none";
   $("#sort").style.display = state.tab === "conv" ? "" : "none";
   if (state.tab !== "conv") return;
   const ss = allSessions().filter(s => !state.project || s.label === state.project);
-  const n = k => ss.filter(s => srcKey(s.source) === k).length;
-  const kinds = ["terminal", "vscode", "app"].concat(data.opencode?.available || n("opencode") ? ["opencode"] : []);
-  const opts = [["all", "All", null, ss.length], ...kinds.map(k => [k, SRC[k].name, SRC[k].color, n(k)])];
-  if (n("other")) opts.push(["other", "Other", SRC.other.color, n("other")]);
+  const opts = [["all", "All", null, ss.length]];
+  for (const k of ["claude", "codex", "opencode", "antigravity"]) {
+    const count = ss.filter(s => provider(s) === k).length;
+    if (count || state.src === k) opts.push([k, k === "claude" ? "Claude Code" : SRC[k].name,
+      k === "claude" ? "var(--app)" : SRC[k].color, count]);
+  }
   seg.replaceChildren(...opts.map(([k, name, color, c]) =>
-    el("button", { class: state.src === k ? "on" : "", onclick: () => { state.src = k; render(); } },
+    el("button", { class: state.src === k ? "on" : "", onclick: () => { state.src = k; state.origin = ""; state.showHidden = false; clearSelection(); render(); } },
       color ? el("span", { class: "dot", style: "background:" + color }) : null, name, el("span", { class: "n" }, c))));
+  if (state.src === "claude") {
+    const origin = el("select", { "aria-label": "Claude Code origin",
+      onchange: e => { state.origin = e.target.value; clearSelection(); render(); } },
+      el("option", {value:""}, "All origins"));
+    for (const k of ["terminal", "vscode", "app", "other"]) {
+      const count = ss.filter(s => srcKey(s.source) === k).length;
+      if (count || state.origin === k) origin.append(el("option", {value:k}, SRC[k].name + " (" + count + ")"));
+    }
+    origin.value = state.origin || "";
+    seg.append(origin);
+  }
 }
 
 /* ---------- conversations ---------- */
 function renderConversations(box) {
+  if (state.showHidden) {
+    box.append(el("h2", {}, "Hidden in this manager"));
+    for (const s of data.hidden) box.append(el("div", {class:"section"},
+      el("span", {}, SRC[s.source].name + " · " + s.title),
+      el("button", {class:"btn", onclick: () => changeVisibility(s)}, "Show")));
+    return;
+  }
   const list = sortSessions(allSessions().filter(s =>
     (!state.project || s.label === state.project) &&
-    (state.src === "all" || srcKey(s.source) === state.src) &&
+    matchesSource(s) &&
+    (!state.days || (toDate(s.updated)?.getTime() || s.mtime*1000) < Date.now()-state.days*86400000) &&
     matchQ(s.title, s.firstPrompt, s.label, s.id)));
 
   if (!list.length) return box.append(emptyState(state.q ? "🔍" : "💬", state.q ? `Nothing matches “${state.q}”.` : "No conversations here."));
 
-  for (const k of ["terminal", "vscode", "app", "opencode", "other"]) {
-    const group = list.filter(s => srcKey(s.source) === k);
-    if (!group.length) continue;
-    const allSel = group.every(s => selected.has(key(s)));
-    const selAll = el("input", { type: "checkbox", onchange: e => {
-      for (const s of group) e.target.checked ? selected.set(key(s), s) : selected.delete(key(s));
-      render(); } });
-    selAll.checked = allSel;
-    box.append(el("div", { class: "section" },
-      el("h2", {}, el("span", { class: "dot", style: "background:" + SRC[k].color }), SRC[k].label, el("span", { class: "n" }, group.length)),
-      el("div", { class: "line" }),
-      el("label", {}, selAll, "Select all")));
-    box.append(el("div", { class: "list" }, group.map(convItem)));
-  }
-  box.append(el("p", { class: "hint" }, "Click a conversation to read it. Hover for rename / delete. Deleted items can be restored from Trash."));
+  visible = list.filter(s => s.source !== "antigravity");
+  const select = el("input", {id:"selectVisible", type:"checkbox", onchange:e=>selectVisible(e.target.checked)});
+  box.append(el("div", {class:"section"},
+    visible.length ? el("label", {}, select, "Select all (" + visible.length + ")") : null,
+    el("div", {class:"line"}),
+    visible.length > 1 ? el("span", {class:"selection-tip"}, "Shift-click for a range · Ctrl-click for individual chats") : null,
+    el("span", {class:"n"}, plural(list.length,"chat"))));
+  box.append(el("div", {class:"list"}, list.map(convItem)));
 }
 
 const key = s => s.project + "/" + s.id;
 
 function convItem(s) {
   const k = key(s);
-  const cb = el("input", { type: "checkbox", title: "Select", onclick: e => e.stopPropagation(),
-    onchange: e => { e.target.checked ? selected.set(k, s) : selected.delete(k); render(); } });
+  const cb = el("input", { type:"checkbox", class:"chat-check", "data-key":k,
+    "aria-label":"Select " + s.title, title:"Select · Shift-click for a range",
+    onclick:e=>{ e.stopPropagation(); toggleChat(s, e.shiftKey); } });
   cb.checked = selected.has(k);
 
   let titleEl;
@@ -420,28 +576,49 @@ function convItem(s) {
   } else titleEl = el("div", { class: "t", title: s.title }, s.title);
 
   const meta = [
-    state.src === "all" ? el("span", { class: "pill src", style: "color:" + SRC[srcKey(s.source)].color },
-      el("span", { class: "dot", style: "background:currentColor" }), SRC[srcKey(s.source)].name) : null,
-    !state.project ? el("span", { title: s.label }, "📁 " + shortName(s.label)) : null,
+    ["all","claude"].includes(state.src) ? el("span", { class: "pill src", style: "color:" + SRC[srcKey(s.source)].color },
+      el("span", { class: "dot", style: "background:currentColor" }), provider(s) === "claude" ? SRC[srcKey(s.source)].label : SRC[srcKey(s.source)].name) : null,
+    !state.project ? el("span", { title: s.label }, shortName(s.label)) : null,
     el("span", { title: "Started " + fmtDate(s.created) + "\nLast active " + fmtDate(s.updated || s.mtime) }, ago(s.updated || s.mtime)),
     el("span", {}, plural(s.userMessages ?? 0, "prompt")),
     el("span", {}, fmtSize(s.size)),
-    s.model ? el("span", { title: "Model" }, "🤖 " + s.model) : null,
+    s.detail ? el("span", {}, s.detail) : null,
+    s.model ? el("span", { title: "Model" }, s.model) : null,
     s.active ? el("span", { class: "pill", style: "color:var(--ok)", title: "Written to in the last 2 minutes, probably still open" }, "● open") : null,
     s.remote ? el("span", { class: "pill", style: "color:var(--muted)", title: "Was used via Remote Control" }, "remote") : null,
   ].filter(Boolean);
   const metaEls = meta.flatMap((m, i) => i ? [el("span", { class: "sep" }, "·"), m] : [m]);
 
   return el("div", { class: "item" + (cb.checked ? " sel" : ""), tabindex: 0,
-      onclick: () => renaming !== k && openConv(s),
-      onkeydown: e => { if (e.key === "Enter" && e.target.classList.contains("item")) openConv(s);
-                        if (e.key === "Delete" && e.target.classList.contains("item")) deleteSessions([s]); } },
-    cb,
+      onclick:e=>{
+        if (renaming === k) return;
+        if (e.shiftKey || e.ctrlKey || e.metaKey) return toggleChat(s,e.shiftKey);
+        openConv(s);
+      },
+      onkeydown:e=>{
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter") openConv(s);
+        if (e.key === " ") { e.preventDefault(); toggleChat(s,e.shiftKey); }
+        if (e.key === "Delete" && !selected.size && s.source !== "antigravity") deleteSessions([s]);
+      } },
+    s.source === "antigravity" ? el("span", {style:"color:var(--muted)"}, "›") : cb,
     el("div", { style: "min-width:0" }, titleEl, el("div", { class: "m" }, metaEls),
       s.firstPrompt && s.firstPrompt !== s.title ? el("div", { class: "s" }, s.firstPrompt) : null),
     el("div", { class: "acts" },
-      el("button", { class: "icon", title: "Rename", onclick: e => { e.stopPropagation(); renaming = k; render(); } }, "✎"),
-      el("button", { class: "icon del", title: "Delete (moves to trash)", onclick: e => { e.stopPropagation(); deleteSessions([s]); } }, "🗑️")));
+      el("button", { class: "icon", title: "Rename", onclick: e => { e.stopPropagation(); renaming = k; render(); } }, navIcon("edit")),
+      s.localOnly && el("button", { class:"btn", onclick:e=>{e.stopPropagation(); changeVisibility(s);} }, "Hide"),
+      s.source !== "antigravity" &&
+      el("button", { class: "icon del", title: "Delete (moves to trash)", onclick: e => { e.stopPropagation(); deleteSessions([s]); } }, navIcon("trash"))));
+}
+
+async function changeVisibility(s) {
+  try {
+    await api("/api/visibility", {project:s.project, id:s.id, hidden:!s.hidden});
+    state.project = null;
+    state.src = "all";
+    await load();
+    toast(s.hidden ? "Conversation visible" : "Hidden in this manager");
+  } catch(e) { toast(e.message, {err:true}); }
 }
 
 async function commitRename(s, value) {
@@ -455,13 +632,15 @@ async function commitRename(s, value) {
 }
 
 async function deleteSessions(items) {
+  if (items.length > 1 && !await ask({title:"Move " + items.length + " chats to Trash?",
+      text:"You can restore these conversations from Trash.", ok:"Move to Trash", danger:true})) return;
   items = items.map(s => ({ project: s.project, id: s.id }));
   try {
     let r = await api("/api/delete-sessions", { items });
     let trash = r.trash || [];
     if (r.active.length) {
       const ok = await ask({ title: "Delete an open conversation?", danger: true, ok: "Delete anyway",
-        text: `${r.active.length === 1 ? "This conversation was" : r.active.length + " conversations were"} used in the last 2 minutes and may still be open in Claude Code (possibly even the one that built this app). If you delete it, that session can't be resumed.` });
+        text: `${r.active.length === 1 ? "This conversation was" : r.active.length + " conversations were"} used in the last 2 minutes and may still be open. If you delete it, that session can't be resumed.` });
       if (ok) { const r2 = await api("/api/delete-sessions", { items: items.filter(i => r.active.includes(i.id)), force: true }); trash = trash.concat(r2.trash || []); }
     }
     for (const it of items) selected.delete(it.project + "/" + it.id);
@@ -483,16 +662,17 @@ async function openConv(s) {
       el("button", { class: "icon", title: "Close (Esc)", onclick: () => d.close() }, "✕")),
     el("div", { class: "db", id: "chatScroll" }, chat),
     el("div", { class: "df" },
-      el("label", { class: "left" }, toolsCb, "Show tool calls & system messages"),
+      s.localOnly ? el("span", {class:"left"}, s.source === "codex" ? "Delete moves this local Codex chat to Trash" : "Changes apply only in this manager") : el("label", { class: "left" }, toolsCb, "Show tool calls & system messages"),
       el("button", { class: "btn", onclick: () => { d.close(); renaming = key(s); state.tab = "conv"; render(); } }, "✎ Rename"),
-      el("button", { class: "btn danger", onclick: () => { d.close(); deleteSessions([s]); } }, "🗑️ Delete")));
+      s.localOnly && el("button", {class:"btn", onclick:()=>{d.close(); changeVisibility(s);}}, "Hide"),
+      s.source !== "antigravity" && el("button", { class: "btn danger", onclick: () => { d.close(); deleteSessions([s]); } }, "🗑️ Delete")));
   d.showModal();
   try {
     const { messages } = await api(`/api/conversation?project=${encodeURIComponent(s.project)}&id=${s.id}`);
     chat.replaceChildren(...(messages.length ? messages.map(m =>
       m.role === "tool" ? el("div", { class: "msg tool" }, "→ " + m.text)
       : el("div", { class: `msg ${m.role}${m.noise ? " noise" : ""}` },
-          el("span", { class: "who" }, (m.role === "user" ? "You" : "Claude") + (m.ts ? " · " + fmtDate(m.ts) : "")), m.text))
+          el("span", { class: "who" }, (m.role === "user" ? "You" : m.role === "artifact" ? "Saved document" : s.localOnly || s.source === "opencode" ? SRC[s.source].name : "Claude") + (m.ts ? " · " + fmtDate(m.ts) : "")), m.text))
       : [el("div", { class: "empty" }, "No messages.")]));
   } catch (e) { chat.replaceChildren(el("div", { class: "empty" }, e.message)); }
 }
@@ -500,7 +680,7 @@ async function openConv(s) {
 /* ---------- memories ---------- */
 function renderMemories(box) {
   let any = false;
-  const projs = data.projects.filter(p => inProject(p) && !isOc(p))
+  const projs = data.projects.filter(p => inProject(p) && !isOc(p) && !/^(codex|antigravity):/.test(p.name))
     .sort((a, b) => shortName(a.label).localeCompare(shortName(b.label)));
   const rules = data.opencode?.rules;
   if (rules?.available && !state.project && matchQ("opencode agents.md rules instructions")) {
@@ -724,7 +904,7 @@ function renderTrash(box) {
     return el("div", { class: "item", style: "grid-template-columns:26px 1fr auto; cursor:default" },
       el("span", { style: "font-size:17px" }, t.kind === "memory" ? "🧠" : "💬"),
       el("div", { style: "min-width:0" }, el("div", { class: "t" }, t.label),
-        el("div", { class: "m" }, `${t.kind === "memory" ? "Memory" : "Conversation"}${t.opencode || t.project === "opencode-global" ? " (opencode)" : ""} · 📁 ${t.project === "opencode-global" ? "global" : shortName(proj ? proj.label : t.project)} · deleted ${ago(t.deleted)}`)),
+        el("div", { class: "m" }, `${t.kind === "memory" ? "Memory" : "Conversation"}${t.opencode || t.project === "opencode-global" ? " (opencode)" : ""} · 📁 ${t.codex ? "Codex" : t.project === "opencode-global" ? "global" : shortName(proj ? proj.label : t.project)} · deleted ${ago(t.deleted)}`)),
       el("div", { style: "display:flex; gap:6px" },
         el("button", { class: "btn", onclick: async () => { try { await api("/api/trash/restore", { id: t.id }); toast("Restored"); } catch (e) { toast(e.message, { err: true }); } load(); } }, "↩ Restore"),
         el("button", { class: "icon del", title: "Delete forever", onclick: async () => {
@@ -735,22 +915,72 @@ function renderTrash(box) {
 
 const emptyState = (ico, msg) => el("div", { class: "empty" }, el("div", { class: "big" }, ico), msg);
 
+const updateButton = $("#update");
+async function checkUpdate(manual) {
+  if (updateButton.disabled) return;
+  updateButton.disabled = true;
+  if (manual) updateButton.textContent = "Checking…";
+  try {
+    const info = await api("/api/update");
+    updateButton.title = "Installed " + info.current + " · GitHub " + info.latest;
+    updateButton.textContent = info.available ? "Update to " + info.latest : "↓ Check for updates";
+    updateButton.classList.toggle("primary", info.available);
+    if (!manual) return;
+    if (!info.available) return toast(info.current + " installed. No newer release available.");
+    if (!await ask({title: "Update to " + info.latest + "?", ok:"Install update",
+      text: "Download from GitHub and replace " + info.current + ". Your data stays in place. Reopen the app to use the update."})) return;
+    updateButton.textContent = "Installing…";
+    await api("/api/update", info);
+    updateButton.textContent = "Reopen to finish";
+    updateButton.dataset.installed = "yes";
+    toast("Update installed. Close and reopen Agent Chat Manager.");
+  } catch (e) {
+    updateButton.textContent = "↓ Check for updates";
+    updateButton.title = e.message;
+    if (manual) toast(e.message, {err:true});
+  } finally { updateButton.disabled = !!updateButton.dataset.installed; }
+}
+updateButton.onclick = () => checkUpdate(true);
+checkUpdate(false);
+
+function renderStorage(box) {
+  const totals = new Map();
+  const add = (name, bytes) => totals.set(name, (totals.get(name) || 0) + (bytes || 0));
+  for (const s of [...allSessions(), ...(data.hidden || [])]) {
+    const p = provider(s);
+    add(p === "claude" ? "Claude Code" : SRC[p].name, s.size);
+  }
+  for (const p of data.projects) for (const m of p.memories) add("Memories and rules", m.size);
+  add("Memories and rules", data.opencode?.rules?.size);
+  const total = [...totals.values()].reduce((a,b) => a+b, 0);
+  box.append(el("h2", {}, fmtSize(total) + " tracked"),
+    el("p", {class:"hint"}, "Estimated chat and memory sizes, including hidden chats. Excludes Trash, caches and database overhead."));
+  for (const [name, size] of [...totals].sort((a,b) => b[1]-a[1])) {
+    box.append(el("div", {class:"section"}, el("strong", {}, name),
+      el("progress", {value:size, max:total || 1, style:"flex:1;accent-color:var(--accent)"}), fmtSize(size)));
+  }
+}
+
+
 /* ---------- render ---------- */
 function render() {
+  visible = [];
   renderSidebar();
   renderTopbar();
   const box = $("#content"); box.replaceChildren();
-  ({ conv: renderConversations, mem: renderMemories, trash: renderTrash })[state.tab](box);
-  document.body.classList.toggle("selecting", selected.size > 0);
-  $("#bulk").classList.toggle("show", selected.size > 0 && state.tab === "conv");
-  $("#bulkCount").textContent = plural(selected.size, "conversation") + " selected";
+  ({ storage: renderStorage, conv: renderConversations, mem: renderMemories, trash: renderTrash })[state.tab](box);
+  if (anchor && !visible.some(s=>key(s)===anchor)) anchor = null;
+  const keys = new Set(visible.map(key));
+  for (const k of selected.keys()) if (!keys.has(k)) selected.delete(k);
+  syncSelection();
 }
 
-$("#q").addEventListener("input", e => { state.q = e.target.value.trim(); render(); });
+$("#age").onchange = e => { state.days = Number(e.target.value); clearSelection(); render(); };
+$("#q").addEventListener("input", e => { clearSelection(); state.q = e.target.value.trim(); render(); });
 $("#q").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = ""; state.q = ""; render(); e.target.blur(); } });
-$("#sort").addEventListener("change", e => { state.sort = e.target.value; render(); });
+$("#sort").addEventListener("change", e => { state.sort = e.target.value; anchor = null; render(); });
 $("#reload").onclick = () => { load(); toast("Refreshed"); };
-$("#bulkNone").onclick = () => { selected.clear(); render(); };
+$("#bulkNone").onclick = () => { clearSelection(); render(); };
 $("#bulkDel").onclick = () => deleteSessions([...selected.values()]);
 $("#quit").onclick = async () => {
   await api("/api/quit", {}).catch(() => {});
@@ -758,13 +988,21 @@ $("#quit").onclick = async () => {
   document.body.replaceChildren(el("div", { class: "empty", style: "padding-top:30vh" }, el("div", { class: "big" }, "👋"), "Stopped. You can close this tab."));
 };
 document.addEventListener("keydown", e => {
-  if (document.querySelector("dialog[open]") || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (document.querySelector("dialog[open]") || e.defaultPrevented) return;
+  if (document.activeElement.matches("textarea,select,input:not([type=checkbox]),[contenteditable=true]")) return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key.toLowerCase() === "a" && visible.length) { e.preventDefault(); selectVisible(true); }
+    return;
+  }
+  if (e.altKey || e.repeat) return;
   if (e.key === "/") { e.preventDefault(); $("#q").focus(); }
   else if (e.key === "r") load();
-  else if (e.key === "1") { state.tab = "conv"; render(); }
-  else if (e.key === "2") { state.tab = "mem"; render(); }
-  else if (e.key === "3") { state.tab = "trash"; render(); }
-  else if (e.key === "Escape" && selected.size) { selected.clear(); render(); }
+  else if (e.key === "1") switchTab("conv");
+  else if (e.key === "2") switchTab("mem");
+  else if (e.key === "3") switchTab("trash");
+  else if (e.key === "4") switchTab("storage");
+  else if (e.key === "Escape" && selected.size) selectVisible(false);
+  else if (e.key === "Delete" && selected.size) deleteSessions([...selected.values()]);
 });
 setInterval(() => api("/api/ping").catch(() => {}), 20000);
 if (new URLSearchParams(location.search).has("app")) { $("#quit").remove(); $("#reload").textContent = "↻ Refresh list"; }

@@ -1,15 +1,37 @@
-# Claude Code Manager
+# Agent Chat Manager
 
-A small desktop app for Linux to tidy up your [Claude Code](https://claude.com/claude-code) data in `~/.claude/projects`, and your [opencode](https://opencode.ai) sessions too:
+A Linux desktop app for browsing local coding assistant history by project or source.
 
-- **Conversations**, grouped by where they were started: **Terminal**, **VS Code**, the **Claude app** or **opencode**.
-  Read them, rename them, or delete them one at a time or in bulk.
+- **Claude Code and OpenCode** support viewing, renaming, bulk deletion and restore.
+- **Codex** reads active and archived rollout logs and session titles under `$CODEX_HOME` (default `~/.codex`). Subagent logs are skipped. Delete moves a local Codex rollout and its index and history entries to Trash. Close active chats first. Restore brings the saved data back. Cloud copies are outside the scope of this app.
+- **Google Antigravity** looks under `~/.gemini/{antigravity,antigravity-ide,antigravity-cli}` for JSONL transcripts and Markdown documents in brain folders. Binary-only conversations appear as file listings.
+- **Rename and Hide** for Codex and Antigravity affect only this manager. Use Hidden to show a chat again. Local preferences live in `~/.local/share/claude-manager/organization.sqlite`.
 - **Memories**: edit them in a simple form (name, type, description, text), create new ones, or delete them.
   Deleting a memory also removes its line from the project's `MEMORY.md` index.
 - **opencode rules**: edit opencode's global `AGENTS.md` (its equivalent of `CLAUDE.md`) from the Memories tab.
 - **Trash**: nothing is deleted straight away. Everything goes to a trash you can restore from (and there's an **Undo** right after you delete).
 
 It runs in its own native window (GTK + WebKit). Close the window and it's gone. There's no terminal and no browser tab.
+
+## Updates
+
+The installed app checks the public GitHub Releases API at launch. No chat data is sent.
+Choose **Check for updates** at the top to check again. Confirm the download, then close and reopen the app.
+The updater checks the release asset against GitHub's SHA-256 digest and keeps the prior executable beside it with a `.previous` suffix.
+Versions before 1.2.0 need a one-time manual installation. Use a writable folder such as `~/Applications`.
+
+## Selecting chats
+
+Click a checkbox or Ctrl-click a row to toggle a chat. Shift-click another checkbox or row to select the range in either direction. A normal row click opens the chat.
+
+- Ctrl+A selects all deletable chats in the current results.
+- Escape clears the selection. Delete moves selected chats to Trash after confirmation for multiple chats.
+- Press / to search. Use 1 for Conversations, 2 for Memories, 3 for Trash and 4 for Storage.
+
+## Cleanup
+
+Filter by project, assistant, or last activity. **Select all** selects the deletable chats in the filtered list.
+Use **Storage** for estimated sizes across assistants. The estimates exclude Trash and database overhead.
 
 ## Install
 
@@ -21,22 +43,22 @@ You need Python 3 plus the GTK WebKit bindings. Most desktops already have them.
 | Fedora | `python3-gobject webkit2gtk4.1` |
 | Debian / Ubuntu | `python3-gi gir1.2-webkit2-4.1` |
 
-Then grab `claude-code-manager` from the [latest release](../../releases/latest) (or build it, below), make it executable and open it:
+Then grab `agent-chat-manager` from the [latest release](../../releases/latest) (or build it, below), make it executable and open it:
 
 ```sh
-chmod +x claude-code-manager
-./claude-code-manager
+chmod +x agent-chat-manager
+./agent-chat-manager
 ```
 
-The first time it runs, it adds **Claude Code Manager** to your app menu with its icon, so after that you can open it from the menu or pin it to your taskbar. If you move the file, it updates the menu entry the next time you open it.
+The first time it runs, it adds **Agent Chat Manager** to your app menu with its icon, so after that you can open it from the menu or pin it to your taskbar. If you move the file, it updates the menu entry the next time you open it.
 
-To remove it from the menu: `./claude-code-manager --uninstall`, then delete the file.
+To remove it from the menu: `./agent-chat-manager --uninstall`, then delete the file.
 
 ## Build from source
 
 ```sh
-python3 build.py              # -> dist/claude-code-manager
-python3 build.py --install    # -> ~/Applications/claude-code-manager
+python3 build.py              # -> dist/agent-chat-manager
+python3 build.py --install    # -> ~/Applications/agent-chat-manager
 ```
 
 `build.py` bundles `src/claude_manager.py` and `src/index.html` into one self-contained file. It uses only the Python standard library.

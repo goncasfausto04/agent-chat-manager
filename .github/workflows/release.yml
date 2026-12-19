@@ -15,9 +15,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: python3 -m unittest discover -s tests
       - run: python3 build.py
-      - run: python3 -c "import ast; ast.parse(open('dist/claude-code-manager').read())"
+      - run: python3 -c "import ast; ast.parse(open('dist/agent-chat-manager').read())"
       - uses: softprops/action-gh-release@v2
         with:
-          files: dist/claude-code-manager
+          files: dist/agent-chat-manager
           generate_release_notes: true

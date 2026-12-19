@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 Gonçalo Faustino. MIT License: see LICENSE (keep this notice in copies).
-"""Claude Code file manager — browse, rename, delete conversations and edit memories
+"""Agent Chat Manager — browse, rename, delete conversations and edit memories
 in ~/.claude/projects. Runs a local web UI on 127.0.0.1 only. Stdlib only.
 
 Deletions go to a trash folder (~/.local/share/claude-manager/trash) and can be restored.
 """
+import hashlib
 import http.server
 import json
 import os
@@ -210,6 +211,133 @@ def decode_folder(name):
     return str(found) if found else "/" + name.lstrip("-").replace("-", "/")
 
 
+# These providers maintain their own indexes. Keep organization local to the manager.
+CODEX = Path(os.getenv("CODEX_HOME") or HOME / ".codex")
+LOCAL_SOURCES = ("codex", "antigravity")
+PREFS = DATA_DIR / "organization.sqlite"
+
+
+def records(path):
+    if path and path.is_file() and not path.is_symlink():
+        with path.open(encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                item = oc_json(line)
+                if isinstance(item, dict):
+                    yield item
+
+
+def local_files():
+    for folder in ("sessions", "archived_sessions"):
+        for path in (CODEX / folder).rglob("rollout-*.jsonl"):
+            if path.resolve().is_relative_to(CODEX.resolve()) and path.is_file():
+                yield "codex", path.stem[-36:], [path]
+    for variant in ("antigravity", "antigravity-ide", "antigravity-cli"):
+        base = HOME / ".gemini" / variant
+        groups = {}
+        for path in (base / "conversations").glob("*"):
+            if path.suffix in (".pb", ".db", ".jsonl"):
+                groups.setdefault(path.stem, []).append(path)
+        for folder in (base / "brain").glob("*"):
+            transcript = folder / ".system_generated/logs/transcript.jsonl"
+            files = [transcript] if transcript.is_file() else []
+            files.extend(sorted(folder.glob("*.md")))
+            if files:
+                groups.setdefault(folder.name, []).extend(files)
+        for name, paths in groups.items():
+            safe = [p for p in paths if p.is_file() and p.resolve().is_relative_to(base.resolve()) and not p.is_symlink()]
+            if safe:
+                yield "antigravity", hashlib.sha256(f"{variant}/{name}".encode()).hexdigest(), safe
+
+
+def local_messages(source, paths):
+    for path in paths:
+        if path.suffix == ".md":
+            yield {"role": "artifact", "text": path.name + "\n\n" + path.read_text(errors="replace")}
+        if path.suffix != ".jsonl":
+            continue
+        for row in records(path):
+            if source == "codex":
+                if row.get("type") != "event_msg":
+                    continue
+                payload = row.get("payload") or {}
+                role = {"user_message": "user", "agent_message": "assistant"}.get(payload.get("type"))
+                body = payload.get("message")
+            else:
+                role = str(row.get("role") or row.get("type")).lower()
+                role = {"user_input": "user", "planner_response": "assistant", "model": "assistant"}.get(role, role)
+                body = row.get("content") or row.get("text") or row.get("message")
+                if isinstance(body, list):
+                    body = text_of(body)
+                if role == "user" and isinstance(body, str):
+                    request = re.search(r"<USER_REQUEST>(.*?)</USER_REQUEST>", body, re.S)
+                    if request:
+                        body = request.group(1).strip()
+            if role in ("assistant", "user") and isinstance(body, str) and body.strip():
+                yield {"role": role, "text": body, "ts": row.get("timestamp") or row.get("created_at")}
+    if source == "antigravity" and all(p.suffix in (".pb", ".db") for p in paths):
+        yield {"role": "info", "text": "Only binary history is available. Open this conversation in Antigravity."}
+
+
+def local_find(project, sid):
+    for source, ident, paths in local_files():
+        if project == source + ":" + ident and sid == ident:
+            return source, paths
+    raise ValueError("Conversation unavailable")
+
+
+def organize(project, sid, field, value):
+    local_find(project, sid)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(PREFS) as db:
+        db.execute("CREATE TABLE IF NOT EXISTS prefs (project TEXT PRIMARY KEY, title TEXT, hidden INTEGER DEFAULT 0)")
+        db.execute("INSERT OR IGNORE INTO prefs(project) VALUES (?)", (project,))
+        if field == "title":
+            db.execute("UPDATE prefs SET title=? WHERE project=?", (value.strip()[:200], project))
+        else:
+            db.execute("UPDATE prefs SET hidden=? WHERE project=?", (bool(value), project))
+
+
+def local_projects():
+    prefs = {}
+    if PREFS.exists():
+        with sqlite3.connect(PREFS) as db:
+            prefs = {key: (title, hidden) for key, title, hidden in db.execute("SELECT project,title,hidden FROM prefs")}
+    titles = {r.get("id"): r.get("thread_name") for r in records(CODEX / "session_index.jsonl")}
+    for source, sid, paths in local_files():
+        try:
+            path = paths[0]
+            meta = {}
+            if source == "codex":
+                if not UUID_RE.fullmatch(sid):
+                    continue
+                meta = next(records(path), {}).get("payload") or {}
+                if isinstance(meta.get("source"), dict) and "subagent" in meta["source"]:
+                    continue
+            project = source + ":" + sid
+            alias, hidden = prefs.get(project, (None, False))
+            first, count, started = "", 0, None
+            for message in local_messages(source, paths):
+                started = started or message.get("ts")
+                if message["role"] == "user":
+                    count += 1
+                    first = first or message["text"].strip()[:300]
+            stats = [p.stat() for p in paths]
+            modified = max(s.st_mtime for s in stats)
+            binary = all(p.suffix in (".pb", ".db") for p in paths)
+            label = meta.get("cwd") or source.capitalize()
+            fallback = next((p.read_text(errors="replace")[:100].split("\n")[0].strip("# ") for p in paths if p.suffix == ".md"), "")
+            name = alias or titles.get(sid) or first[:90] or fallback or (path.parent.name if path.name == "transcript.jsonl" else path.stem)
+            session = dict(project=project, id=sid, source=source, title=name, firstPrompt=first,
+                           active=source == "codex" and time.time() - modified < ACTIVE_SECONDS,
+                           localOnly=True, hidden=bool(hidden), userMessages=count, mtime=modified,
+                           created=meta.get("timestamp") or started or oc_iso(int(modified*1000)),
+                           updated=oc_iso(int(modified*1000)), size=sum(s.st_size for s in stats),
+                           detail="Binary only" if binary else "Archived" if "archived_sessions" in path.parts else "")
+            yield dict(name=project, label=label, sessions=[session], memories=[])
+        except (OSError, TypeError, AttributeError):
+            continue
+
+
 def list_everything():
     out = []
     for pdir in sorted(PROJECTS.iterdir()):
@@ -235,6 +363,7 @@ def list_everything():
             "memories": memories,
         })
     out.extend(oc_projects())
+    out.extend(local_projects())
     return out
 
 
@@ -255,6 +384,8 @@ def parse_frontmatter(path):
 
 
 def read_conversation(project, sid):
+    if project.partition(":")[0] in LOCAL_SOURCES:
+        return list(local_messages(*local_find(project, sid)))
     if project.startswith(OC_PREFIX):
         return oc_read_conversation(sid)
     pdir = safe_project(project)
@@ -572,9 +703,146 @@ def trash_entry(eid):
     return e
 
 
+# Codex rollouts. Keep the saved database rows out of /api/all.
+import fcntl
+import tempfile
+from contextlib import closing
+
+CODEX_TABLES = {
+    "threads": "id=?",
+    "thread_dynamic_tools": "thread_id=?",
+    "thread_attachments": "thread_id=?",
+    "guardian_review_feedback": "thread_id=?",
+    "thread_read_receipts": "thread_id=?",
+    "thread_spawn_edges": "parent_thread_id=? OR child_thread_id=?",
+}
+CODEX_HISTORY = ("thread_turns", "thread_items", "thread_history_projection_state", "thread_realtime_items")
+CODEX_TABLES.update({f"history.{name}": "thread_id=?" for name in CODEX_HISTORY})
+trash_lock = threading.RLock()
+
+
+def replace_index(path, content):
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as tmp:
+        tmp.write(content)
+        tmp.flush()
+        os.fsync(tmp.fileno())
+    os.replace(tmp.name, path)
+
+
+def codex_change(sid, path, entry=None, force=False):
+    restoring = entry is not None
+    if not UUID_RE.fullmatch(sid) or not path.name.endswith(sid + ".jsonl") or path.is_symlink():
+        raise ValueError("Invalid Codex rollout")
+    if not any(path.resolve().is_relative_to((CODEX / root).resolve())
+               for root in ("sessions", "archived_sessions")):
+        raise ValueError("Invalid Codex location")
+    states = list(CODEX.glob("state_*.sqlite"))
+    state = CODEX / "state_5.sqlite"
+    if states and states != [state]:
+        raise ValueError("Unsupported Codex state version. No changes made.")
+    history = CODEX / "thread_history_1.sqlite"
+    histories = list(CODEX.glob("thread_history_*.sqlite"))
+    if histories and histories != [history]:
+        raise ValueError("Unsupported Codex history version. No changes made.")
+    index = CODEX / "session_index.jsonl"
+    uri = state.as_uri() + "?mode=rw" if states else ":memory:"
+    with trash_lock, (CODEX / "session_index.jsonl.lock").open("a") as lock, closing(
+            sqlite3.connect(uri, uri=True)) as db:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        db.row_factory = sqlite3.Row
+        if histories:
+            db.execute("ATTACH DATABASE ? AS history", (history.as_uri() + "?mode=rw",))
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        original = index.read_bytes() if index.exists() else b""
+        kept, matches = [], []
+        for line in original.splitlines(keepends=True):
+            obj = oc_json(line)
+            (matches if isinstance(obj, dict) and obj.get("id") == sid else kept).append(line)
+        if restoring:
+            if path.exists() or matches or any(i == sid for s, i, _ in local_files() if s == "codex"):
+                raise ValueError("Codex already has this chat. Refusing to overwrite it.")
+            saved = json.loads((entry / "codex.json").read_text())
+            for table, rows in saved["rows"].items():
+                if table not in CODEX_TABLES:
+                    raise ValueError("Unsupported backup")
+                schema, _, name = table.rpartition(".")
+                columns = {r[1] for r in db.execute(f'PRAGMA {schema or "main"}.table_info("{name}")')}
+                for row in rows:
+                    if not set(row) <= columns:
+                        raise ValueError("Codex schema changed. Backup retained.")
+                    names = ",".join('"' + k + '"' for k in row)
+                    db.execute(f'INSERT INTO {table} ({names}) VALUES ({",".join("?" * len(row))})',
+                               [oc_decode(v) for v in row.values()])
+            suffix = base64.b64decode(saved["index"])
+            updated = original + (b"\n" if suffix and original and not original.endswith(b"\n") else b"") + suffix
+            path.parent.mkdir(parents=True, exist_ok=True)
+            src, dst = entry / "rollout.jsonl", path
+        else:
+            if not force and time.time() - path.stat().st_mtime < ACTIVE_SECONDS:
+                raise ValueError("ACTIVE")
+            meta = next(records(path), {}).get("payload") or {}
+            if meta.get("id", sid) != sid or meta.get("history_mode", "legacy") not in ("legacy", "paginated"):
+                raise ValueError("Unsupported Codex transcript. No changes made.")
+            rows = {}
+            if states:
+                thread = db.execute("SELECT * FROM threads WHERE id=?", (sid,)).fetchone()
+                if thread and (thread["rollout_path"] != str(path) or
+                               dict(thread).get("history_mode") not in (None, "legacy", "paginated")):
+                    raise ValueError("Codex history changed. Refresh the list.")
+            if meta.get("history_mode") == "paginated" and not histories:
+                raise ValueError("Codex history database missing. No changes made.")
+            for table, where in CODEX_TABLES.items():
+                if table.startswith("history."):
+                    if not histories:
+                        continue
+                elif not oc_has(db, table):
+                    continue
+                params = (sid,) * where.count("?")
+                rows[table] = [{k: oc_encode(r[k]) for k in r.keys()} for r in
+                               db.execute(f'SELECT * FROM {table} WHERE {where}', params)]
+            for table in reversed(rows):
+                where = CODEX_TABLES[table]
+                db.execute(f'DELETE FROM {table} WHERE {where}', (sid,) * where.count("?"))
+            label = (oc_json(matches[-1]).get("thread_name") if matches else None) or (
+                thread["title"] if states and thread else None) or sid
+            updated = b"".join(kept)
+            entry = TRASH / (time.strftime("%Y%m%d-%H%M%S") + "-" + secrets.token_hex(4))
+            entry.mkdir(parents=True, mode=0o700)
+            (entry / "codex.json").write_text(json.dumps(dict(rows=rows,
+                index=base64.b64encode(b"".join(matches)).decode())))
+            (entry / "meta.json").write_text(json.dumps(dict(kind="conversation", label=label,
+                deleted=time.time(), items=[], codex=str(path), project="codex:" + sid)))
+            src, dst = path, entry / "rollout.jsonl"
+        moved = changed = False
+        try:
+            if index.exists() and index.read_bytes() != original:
+                raise ValueError("Codex updated the index. Try again.")
+            shutil.move(str(src), str(dst))
+            moved = True
+            if updated != original:
+                replace_index(index, updated)
+                changed = True
+            db.commit()
+        except Exception:
+            db.rollback()
+            if changed:
+                replace_index(index, original)
+            if moved:
+                shutil.move(str(dst), str(src))
+            if not restoring and not dst.exists():
+                shutil.rmtree(entry)
+            raise
+        if restoring:
+            shutil.rmtree(entry)
+        return entry.name
+
+
 def trash_restore(eid):
     e = trash_entry(eid)
     meta = json.loads((e / "meta.json").read_text())
+    if meta.get("codex"):
+        return codex_change(meta["project"].split(":")[1], Path(meta["codex"]), e)
     if meta.get("opencode"):
         oc_restore(e)
     for it in meta["items"]:
@@ -604,6 +872,11 @@ def trash_purge(eid=None):
 # ---------------------------------------------------------------- actions
 
 def delete_session(project, sid, force=False):
+    if project.startswith("codex:"):
+        _, paths = local_find(project, sid)
+        return codex_change(sid, paths[0], force=force)
+    if project.partition(":")[0] in LOCAL_SOURCES:
+        raise ValueError("Use Hide for this source")
     if project.startswith(OC_PREFIX):
         return oc_delete_session(sid, force)
     pdir = safe_project(project)
@@ -621,6 +894,8 @@ def delete_session(project, sid, force=False):
 
 
 def rename_session(project, sid, title):
+    if project.partition(":")[0] in LOCAL_SOURCES:
+        return organize(project, sid, "title", title)
     if project.startswith(OC_PREFIX):
         return oc_rename_session(sid, title)
     pdir = safe_project(project)
@@ -678,6 +953,74 @@ def delete_memory(project, name):
 
 # ---------------------------------------------------------------- server
 
+VERSION = "1.2.0"
+REPO = "goncasfausto04/agent-chat-manager"
+ASSET = "agent-chat-manager"
+update_lock = threading.Lock()
+
+
+def version_key(tag):
+    if not re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise ValueError("Expected a stable version like v1.2.0")
+    return tuple(map(int, tag.lstrip("v").split(".")))
+
+
+def github_bytes(url, limit):
+    from urllib.request import Request, urlopen
+    from urllib.error import URLError
+    try:
+        request = Request(url, headers={"User-Agent": f"Agent-Chat-Manager/{VERSION}"})
+        with urlopen(request, timeout=15) as response:
+            if not response.geturl().startswith("https://"):
+                raise ValueError("Insecure update connection")
+            data = response.read(limit + 1)
+    except (URLError, TimeoutError, OSError) as exc:
+        raise ValueError("Could not reach GitHub Releases. Try again later.") from exc
+    if len(data) > limit:
+        raise ValueError("Update exceeds size limit")
+    return data
+
+
+def latest_release():
+    release = json.loads(github_bytes(f"https://api.github.com/repos/{REPO}/releases/latest", 1048576))
+    tag = release["tag_name"]
+    if release.get("draft") or release.get("prerelease") or not tag.startswith("v"):
+        raise ValueError("No stable release found")
+    newer = version_key(tag) > version_key(VERSION)
+    info = dict(current="v" + VERSION, latest=tag, available=newer)
+    if newer:
+        asset = next((a for a in release["assets"] if a["name"] == ASSET), None)
+        if not asset or not re.fullmatch(r"sha256:[0-9a-f]{64}", asset.get("digest") or ""):
+            raise ValueError("Release download or checksum unavailable. Try again later.")
+        info["digest"] = asset["digest"]
+    return info
+
+
+def install_update(tag, digest):
+    with update_lock:
+        target = self_path()
+        if not EMBEDDED_PAGE or target != Path(__file__).resolve():
+            raise ValueError("Update the installed app, not the source checkout.")
+        info = latest_release()
+        if not info["available"] or info["latest"] != tag or info["digest"] != digest:
+            raise ValueError("Release changed. Check for updates again.")
+        data = github_bytes(f"https://github.com/{REPO}/releases/download/{tag}/{ASSET}", 16 * 1024 * 1024)
+        if "sha256:" + hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("Checksum mismatch. Update cancelled.")
+        if not data.startswith(b"#!/usr/bin/env python3\n") or f'\nVERSION = "{tag[1:]}"\n'.encode() not in data:
+            raise ValueError("Unexpected app version. Update cancelled.")
+        compile(data, str(target), "exec")
+        with tempfile.TemporaryDirectory(dir=target.parent) as folder:
+            temp = Path(folder) / ASSET
+            temp.write_bytes(data)
+            temp.chmod(0o755)
+            backup = Path(folder) / "previous"
+            shutil.copy2(target, backup)
+            backup.replace(target.with_name(target.name + ".previous"))
+            temp.replace(target)
+        return {"installed": tag}
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -709,6 +1052,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self._send(403, {"error": "forbidden"})
         last_ping = time.time()
         try:
+            if u.path == "/api/update":
+                return self._send(200, latest_release())
             if u.path == "/api/all":
                 return self._send(200, {"projects": list_everything(), "trash": trash_list(),
                                         "opencode": {"available": oc_available(), "rules": oc_rules_info()}})
@@ -733,6 +1078,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         try:
             b = json.loads(self.rfile.read(n) or b"{}")
             p = urlparse(self.path).path
+            if p == "/api/update":
+                return self._send(200, install_update(b["latest"], b["digest"]))
             if p == "/api/delete-sessions":
                 done, active, trash_ids = [], [], []
                 for it in b["items"]:
@@ -747,6 +1094,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return self._send(200, {"deleted": done, "active": active, "trash": trash_ids})
             if p == "/api/rename-session":
                 rename_session(b["project"], b["id"], b["title"])
+            elif p == "/api/visibility":
+                organize(b["project"], b["id"], "hidden", b["hidden"])
             elif p == "/api/save-memory":
                 write_memory(b["project"], b["name"], b["content"], b.get("create", False))
             elif p == "/api/save-oc-rules":
@@ -761,7 +1110,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             elif p == "/api/trash/restore":
                 trash_restore(b["id"])
             elif p == "/api/trash/purge":
-                trash_purge(b.get("id"))
+                with trash_lock:
+                    trash_purge(b.get("id"))
             elif p == "/api/quit":
                 self._send(200, {"ok": True})
                 threading.Thread(target=lambda: (time.sleep(0.3), os._exit(0))).start()
@@ -793,11 +1143,16 @@ def start_server():
 # ---------------------------------------------------------------- desktop integration
 
 ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect x="6" y="6" width="116" height="116" rx="28" fill="#c4623d"/>
-  <path d="M30 42a10 10 0 0 1 10-10h48a10 10 0 0 1 10 10v30a10 10 0 0 1-10 10H58l-16 14V82h-2a10 10 0 0 1-10-10z" fill="#fff"/>
-  <g stroke="#c4623d" stroke-width="6" stroke-linecap="round"><path d="M44 48h40M44 64h26"/></g>
+  <rect x="4" y="4" width="120" height="120" rx="31" fill="#121216" stroke="#36363e" stroke-width="3"/>
+  <path d="M37 24h57a14 14 0 0 1 14 14v32a14 14 0 0 1-14 14H67L45 101V84h-8a14 14 0 0 1-14-14V38a14 14 0 0 1 14-14Z" fill="#f32348"/>
+  <path d="M24 50h53a10 10 0 0 1 10 10v27a10 10 0 0 1-10 10H45l-20 14V97a10 10 0 0 1-10-10V60a10 10 0 0 1 9-10Z" fill="#fafafa" stroke="#121216" stroke-width="5"/>
+  <path d="m33 65 9 9-9 9m20-1h15" stroke="#15151a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
 </svg>
 """
+
+
+# Keep the desktop ID stable for pins, but refresh cached artwork on each icon change.
+ICON_NAME = "AgentChatManager" + hashlib.sha256(ICON_SVG.encode()).hexdigest()[:12]
 
 
 def self_path():
@@ -807,15 +1162,15 @@ def self_path():
 def ensure_installed(force=False):
     """Add this program to the app menu (pointing at wherever this file lives) and install its icon."""
     apps = HOME / ".local" / "share" / "applications"
-    icon = HOME / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps" / f"{APP_ID}.svg"
+    icon = HOME / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps" / f"{ICON_NAME}.svg"
     desktop = apps / f"{APP_ID}.desktop"
     exe = str(self_path()).replace("\\", "\\\\").replace('"', '\\"')
     entry = (
-        "[Desktop Entry]\nType=Application\nName=Claude Code Manager\n"
+        "[Desktop Entry]\nType=Application\nName=Agent Chat Manager\n"
         "GenericName=Conversation & memory manager\n"
-        "Comment=Browse, rename and delete Claude Code conversations and memories\n"
-        f'Exec="{exe}"\nIcon={APP_ID}\nTerminal=false\nStartupNotify=true\n'
-        f"StartupWMClass={APP_ID}\nCategories=Utility;Development;\nKeywords=claude;memory;conversations;\n"
+        "Comment=Browse Claude Code, OpenCode, Codex and Antigravity chats\n"
+        f'Exec="{exe}"\nIcon={ICON_NAME}\nTerminal=false\nStartupNotify=true\n'
+        f"StartupWMClass={APP_ID}\nCategories=Utility;Development;\nKeywords=claude;codex;antigravity;opencode;memory;conversations;\n"
     )
     changed = False
     if force or not icon.exists() or icon.read_text() != ICON_SVG:
@@ -841,7 +1196,7 @@ def ensure_installed(force=False):
 
 def uninstall():
     for p in (HOME / ".local/share/applications" / f"{APP_ID}.desktop",
-              HOME / ".local/share/icons/hicolor/scalable/apps" / f"{APP_ID}.svg"):
+              HOME / ".local/share/icons/hicolor/scalable/apps" / f"{ICON_NAME}.svg"):
         p.unlink(missing_ok=True)
     print("Removed the menu entry and icon. Delete this file to finish; your trash is in", TRASH)
 
@@ -886,7 +1241,7 @@ def run_window():
     from gi.repository import Gtk, Gdk, GLib, Gio, WebKit2
 
     GLib.set_prgname(APP_ID)
-    GLib.set_application_name("Claude Code Manager")
+    GLib.set_application_name("Agent Chat Manager")
     app = Gtk.Application(application_id=APP_ID, flags=Gio.ApplicationFlags.DEFAULT_FLAGS
                           if hasattr(Gio.ApplicationFlags, "DEFAULT_FLAGS") else Gio.ApplicationFlags.FLAGS_NONE)
     state = {"win": None}
@@ -901,8 +1256,8 @@ def run_window():
             cfg = json.loads(SETTINGS.read_text())
         except Exception:
             cfg = {}
-        win = Gtk.ApplicationWindow(application=app, title="Claude Code Manager")
-        win.set_icon_name(APP_ID)
+        win = Gtk.ApplicationWindow(application=app, title="Agent Chat Manager")
+        win.set_icon_from_file(str(HOME / ".local/share/icons/hicolor/scalable/apps" / f"{ICON_NAME}.svg"))
         win.set_default_size(cfg.get("w", 1280), cfg.get("h", 840))
         if cfg.get("max"):
             win.maximize()
@@ -913,7 +1268,7 @@ def run_window():
         st.set_javascript_can_open_windows_automatically(False)
         view.connect("context-menu", lambda *a: "--debug" not in sys.argv)  # no "Reload/Back" menu
         bg = Gdk.RGBA()
-        bg.parse("#1b1a17" if prefers_dark() else "#f6f5f1")
+        bg.parse("#0c0c0e" if prefers_dark() else "#f6f6f7")
         view.set_background_color(bg)
 
         url = start_server() + "&app=1"
