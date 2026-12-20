@@ -2,3 +2,5 @@ dist/
 __pycache__/
 *.pyc
 *.tmp
+/src-tauri/target/
+/src-tauri/gen/

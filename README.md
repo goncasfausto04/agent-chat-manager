@@ -1,5 +1,30 @@
 # Agent Chat Manager
 
+## Rust preview branch
+
+This branch pairs the existing UI with a Rust and Tauri 2 backend on Linux.
+It reads a snapshot of local chats, Claude memories and OpenCode rules. Edits,
+renames, visibility changes and Trash are temporary. Closing the preview or
+choosing **Reset preview** drops all changes. The preview does not load the
+stable app's Trash or saved aliases, install updates, or modify assistant files.
+Storage numbers estimate transcript sizes. Large collections may take longer
+to open because the preview keeps displayable messages in memory.
+
+With Rust, Cargo, GTK 3, WebKitGTK 4.1 and SQLite development packages installed,
+run these commands from the repository root.
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+./src-tauri/install-preview.sh
+```
+
+Open **Agent Chat Manager (Rust Preview)** from the desktop menu. Run
+`~/Applications/agent-chat-manager-preview --summary` for counts only, or
+`--smoke-test` to open a window, render the list, read the first chat if
+present and exit. The original **Agent Chat Manager** remains installed separately.
+
+## Stable Python app
+
 A Linux desktop app for browsing local coding assistant history by project or source.
 
 - **Claude Code and OpenCode** support viewing, renaming, bulk deletion and restore.
@@ -61,7 +86,7 @@ python3 build.py              # -> dist/agent-chat-manager
 python3 build.py --install    # -> ~/Applications/agent-chat-manager
 ```
 
-`build.py` bundles `src/claude_manager.py` and `src/index.html` into one self-contained file. It uses only the Python standard library.
+`build.py` bundles `src/claude_manager.py` and `ui/index.html` into one self-contained file. It uses only the Python standard library.
 
 During development you can run the source directly:
 

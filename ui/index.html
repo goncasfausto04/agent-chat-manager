@@ -374,7 +374,14 @@ function el(tag, attrs = {}, ...kids) {
   return e;
 }
 
+const rustPreview = !!window.__TAURI__;
 async function api(path, body) {
+  if (rustPreview) {
+    const [route, query] = path.split("?");
+    const payload = body || Object.fromEntries(new URLSearchParams(query));
+    try { return await window.__TAURI__.core.invoke("request", {route, payload}); }
+    catch (error) { throw new Error(String(error)); }
+  }
   const r = await fetch(path, body
     ? { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) }
     : { headers: { "X-Token": TOKEN } });
@@ -443,6 +450,7 @@ function ask({ title, text, ok = "OK", danger = false, input = null }) {
 /* ---------- data ---------- */
 async function load() {
   try { data = await api("/api/all");
+    if (data.warnings?.length) toast(data.warnings.join(" · "), {err:true});
     const sessions = data.projects.flatMap(p => p.sessions);
     data.hidden = sessions.filter(s => s.hidden);
     for (const p of data.projects) p.sessions = p.sessions.filter(s => !s.hidden);
@@ -668,7 +676,7 @@ async function openConv(s) {
       s.source !== "antigravity" && el("button", { class: "btn danger", onclick: () => { d.close(); deleteSessions([s]); } }, "🗑️ Delete")));
   d.showModal();
   try {
-    const { messages } = await api(`/api/conversation?project=${encodeURIComponent(s.project)}&id=${s.id}`);
+    const { messages } = await api(`/api/conversation?project=${encodeURIComponent(s.project)}&id=${encodeURIComponent(s.id)}`);
     chat.replaceChildren(...(messages.length ? messages.map(m =>
       m.role === "tool" ? el("div", { class: "msg tool" }, "→ " + m.text)
       : el("div", { class: `msg ${m.role}${m.noise ? " noise" : ""}` },
@@ -941,7 +949,11 @@ async function checkUpdate(manual) {
   } finally { updateButton.disabled = !!updateButton.dataset.installed; }
 }
 updateButton.onclick = () => checkUpdate(true);
-checkUpdate(false);
+if (rustPreview) {
+  updateButton.remove();
+  const badge = el("span", {class:"pill",style:"background:var(--accent-soft);color:var(--accent);padding:5px 10px"}, "Rust preview · Changes reset on close");
+  $("#heading").parentElement.append(badge);
+} else checkUpdate(false);
 
 function renderStorage(box) {
   const totals = new Map();
@@ -979,7 +991,14 @@ $("#age").onchange = e => { state.days = Number(e.target.value); clearSelection(
 $("#q").addEventListener("input", e => { clearSelection(); state.q = e.target.value.trim(); render(); });
 $("#q").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = ""; state.q = ""; render(); e.target.blur(); } });
 $("#sort").addEventListener("change", e => { state.sort = e.target.value; anchor = null; render(); });
-$("#reload").onclick = () => { load(); toast("Refreshed"); };
+$("#reload").onclick = async () => {
+  if (rustPreview) {
+    if (!await ask({title:"Reload from disk?",text:"All temporary edits and preview trash will be cleared.",ok:"Reload"})) return;
+    try { await api("/api/reset", {}); } catch(e) { return toast(e.message,{err:true}); }
+    clearSelection();
+  }
+  await load();
+};
 $("#bulkNone").onclick = () => { clearSelection(); render(); };
 $("#bulkDel").onclick = () => deleteSessions([...selected.values()]);
 $("#quit").onclick = async () => {
@@ -1004,10 +1023,15 @@ document.addEventListener("keydown", e => {
   else if (e.key === "Escape" && selected.size) selectVisible(false);
   else if (e.key === "Delete" && selected.size) deleteSessions([...selected.values()]);
 });
-setInterval(() => api("/api/ping").catch(() => {}), 20000);
-if (new URLSearchParams(location.search).has("app")) { $("#quit").remove(); $("#reload").textContent = "↻ Refresh list"; }
+if (!rustPreview) setInterval(() => api("/api/ping").catch(() => {}), 20000);
+if (rustPreview || new URLSearchParams(location.search).has("app")) { $("#quit").remove(); $("#reload").textContent = rustPreview ? "↻ Reset preview" : "↻ Refresh list"; }
 render();
-load();
+load().then(async () => {
+  if (!rustPreview || !data.smokeTest) return;
+  const first = allSessions()[0];
+  if (first) await api("/api/conversation?project=" + encodeURIComponent(first.project) + "&id=" + encodeURIComponent(first.id));
+  await api("/preview-ready", {rows:document.querySelectorAll(".item").length});
+});
 </script>
 </body>
 </html>

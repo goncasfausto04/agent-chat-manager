@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundle src/claude_manager.py + src/index.html into one executable file.
+"""Bundle src/claude_manager.py + ui/index.html into one executable file.
 
     python3 build.py              -> dist/agent-chat-manager
     python3 build.py --install    -> ~/Applications/agent-chat-manager (then just open it once)
@@ -25,7 +25,7 @@ if tag := os.getenv("GITHUB_REF_NAME") if os.getenv("GITHUB_REF_TYPE") == "tag" 
         raise SystemExit("Release tags must look like v1.2.0")
     src, count = re.subn(r'^VERSION = ".*"$', f'VERSION = "{tag[1:]}"', src, flags=re.M)
     assert count == 1
-page = (here / "src" / "index.html").read_text(encoding="utf-8")
+page = (here / "ui" / "index.html").read_text(encoding="utf-8")
 marker = "EMBEDDED_PAGE = None"
 assert src.count(marker) == 1, "embed marker not found"
 bundle = src.replace(marker, "EMBEDDED_PAGE = " + repr(page), 1)

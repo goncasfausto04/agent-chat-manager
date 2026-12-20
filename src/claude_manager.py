@@ -1330,7 +1330,7 @@ def main():
 
 
 EMBEDDED_PAGE = None  # filled in by build.py for the single-file app
-PAGE = EMBEDDED_PAGE or (APP_DIR / "index.html").read_text(encoding="utf-8")
+PAGE = EMBEDDED_PAGE or (APP_DIR.parent / "ui" / "index.html").read_text(encoding="utf-8")
 
 if __name__ == "__main__":
     main()
