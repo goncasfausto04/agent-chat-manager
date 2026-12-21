@@ -1,6 +1,6 @@
 [package]
-name = "agent-chat-manager-preview"
-version = "2.0.0-alpha.1"
+name = "agent-chat-manager"
+version = "2.0.0"
 edition = "2021"
 license = "MIT"
 [features]
@@ -11,11 +11,21 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = "2"
 [dependencies]
 tauri = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
 serde_json = "1"
-rusqlite = "0.43"
+rusqlite = { version = "0.43", features = ["bundled"] }
 walkdir = "2"
 anyhow = "1"
+glib = "0.22"   # only to set the window's app id, so it matches the menu entry
+sha2 = "0.11"
+base64 = "0.22"
+ureq = "2"
 [dev-dependencies]
 tempfile = "3"
 [profile.dev]
 debug = 0
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1

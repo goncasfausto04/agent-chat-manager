@@ -1,223 +1,168 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod history;
-use anyhow::{anyhow, bail, ensure, Result};
-use history::{memory, now, string, History};
+mod ops;
+mod update;
+use anyhow::{anyhow, bail, Result};
+use history::{string, History, Paths};
 use serde_json::{json, Value as V};
-use std::{collections::BTreeMap, env, path::PathBuf, sync::Mutex};
+use std::{collections::BTreeMap, env, sync::Mutex};
 use tauri::Manager;
 
-fn scan() -> Result<History> {
-    let home = env::home_dir().ok_or_else(|| anyhow!("No home directory"))?;
-    let dir = |key: &str, fallback: &str| {
-        env::var_os(key)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(fallback))
-    };
-    Ok(History::scan(
-        &home,
-        &dir("CODEX_HOME", ".codex"),
-        &dir("XDG_DATA_HOME", ".local/share"),
-        &dir("XDG_CONFIG_HOME", ".config"),
-    ))
-}
-
-struct Removed {
-    info: V,
-    item: V,
-    body: Option<String>,
-}
-#[derive(Default)]
-struct Preview {
+/// The app's state: where things live, and the last scan (used to look chats up between scans).
+struct App {
+    paths: Paths,
     history: History,
-    trash: BTreeMap<String, Removed>,
-    serial: u64,
 }
 
-impl Preview {
-    fn list(&self) -> V {
+impl App {
+    fn new(paths: Paths) -> Self {
+        let history = History::scan(&paths);
+        Self { paths, history }
+    }
+    fn rescan(&mut self) {
+        self.history = History::scan(&self.paths);
+    }
+    fn list(&mut self) -> V {
+        self.rescan();
         let h = &self.history;
-        let rules = &h.rules;
-        json!({"smokeTest":env::args().any(|arg|arg=="--smoke-test"),"projects":h.projects.values().collect::<Vec<_>>(),"warnings":h.warnings,
- "trash":self.trash.values().rev().map(|t|&t.info).collect::<Vec<_>>(),
- "opencode":{"rules":{"available":h.rules_path.parent().is_some_and(|p|p.exists()),"exists":rules.is_some(),"size":rules.as_ref().map_or(0,String::len),"path":h.rules_path}}})
+        json!({"smokeTest": env::args().any(|a| a == "--smoke-test"),
+               "projects": h.projects.values().collect::<Vec<_>>(),
+               "warnings": h.warnings,
+               "trash": ops::trash_list(&self.paths),
+               "opencode": {"available": self.paths.oc_db.is_file(), "rules": ops::rules_info(&self.paths)}})
     }
-    fn remove(&mut self, project: &str, item: V, body: Option<String>) -> String {
-        self.serial += 1;
-        let id = format!("{:016}", self.serial);
-        let (kind, label) = if body.is_some() {
-            ("memory", &item["name"])
-        } else {
-            ("conversation", &item["title"])
-        };
-        let info = json!({"id":id,"kind":kind,"label":label,"project":project,"deleted":now()});
-        self.trash.insert(id.clone(), Removed { info, item, body });
-        id
+    fn chat(&self, project: &str, id: &str) -> Option<&V> {
+        self.history.projects.get(project)?["sessions"].as_array()?.iter().find(|s| s["id"] == id)
     }
-    fn entries(&mut self, p: &str, k: &str) -> Result<&mut Vec<V>> {
-        self.history
-            .projects
-            .get_mut(p)
-            .and_then(|v| v[k].as_array_mut())
-            .ok_or_else(|| anyhow!("Unknown project"))
-    }
-    fn restore(&mut self, id: &str) -> Result<()> {
-        let t = self
-            .trash
-            .get(id)
-            .ok_or_else(|| anyhow!("Missing trash item"))?;
-        let project = string(&t.info["project"]).to_owned();
-        let name = string(&t.item["name"]).to_owned();
-        if project == "opencode-global" {
-            ensure!(self.history.rules.is_none(), "Rules already exist");
-            self.history.rules = t.body.clone();
-        } else {
-            let key = (project.clone(), name);
-            if let Some(text) = &t.body {
-                ensure!(
-                    !self.history.memories.contains_key(&key),
-                    "Memory already exists"
-                );
-                self.history.memories.insert(key, text.clone());
+    fn delete_chat(&self, project: &str, id: &str, force: bool) -> Result<String> {
+        let p = &self.paths;
+        let kind = project.split_once(':').map_or("", |(k, _)| k);
+        match kind {
+            "codex" => {
+                let path = self.history.codex_files.get(id).ok_or_else(|| anyhow!("This chat no longer exists"))?;
+                ops::codex_delete(p, id, path, force)
             }
-            let field = if t.body.is_some() {
-                "memories"
-            } else {
-                "sessions"
-            };
-            let item = t.item.clone();
-            self.entries(&project, field)?.push(item);
+            "antigravity" => bail!("Antigravity chats can only be hidden"),
+            "opencode" => ops::oc_delete(p, id, force),
+            _ => {
+                let title = self.chat(project, id).map_or(id, |s| string(&s["title"]));
+                ops::claude_delete(p, project, id, force, title)
+            }
         }
-        self.trash.remove(id);
-        Ok(())
     }
-    fn handle(&mut self, route: &str, b: V) -> Result<V> {
-        let p = string(&b["project"]);
-        let id = string(&b["id"]);
-        let name = string(&b["name"]);
-        let mem = (p.to_string(), name.to_string());
+    fn handle(&mut self, route: &str, b: &V) -> Result<V> {
+        let p = &self.paths;
+        let (project, id, name) = (string(&b["project"]), string(&b["id"]), string(&b["name"]));
+        let local = project.starts_with("codex:") || project.starts_with("antigravity:");
         match route {
             "/api/all" => return Ok(self.list()),
             "/api/conversation" => {
-                return Ok(
-                    json!({"messages":self.history.messages.get(&(p.into(),id.into())).ok_or_else(||anyhow!("Chat unavailable"))?}),
-                )
-            }
-            "/api/rename-session" | "/api/visibility" => {
-                let chat = self
-                    .entries(p, "sessions")?
-                    .iter_mut()
-                    .find(|s| s["id"] == id)
-                    .ok_or_else(|| anyhow!("Missing chat"))?;
-                if route.ends_with("visibility") {
-                    chat["hidden"] = b["hidden"].clone();
-                } else {
-                    let title = string(&b["title"]).trim();
-                    ensure!(!title.is_empty(), "Title required");
-                    chat["title"] = json!(title);
-                    chat["customTitle"] = json!(title);
+                if !self.history.messages.contains_key(&(project.into(), id.into())) {
+                    self.rescan();
                 }
+                let m = self.history.messages.get(&(project.into(), id.into())).ok_or_else(|| anyhow!("This chat no longer exists"))?;
+                return Ok(json!({"messages": m}));
+            }
+            "/api/rename-session" => {
+                let title = string(&b["title"]);
+                if local {
+                    self.chat(project, id).ok_or_else(|| anyhow!("This chat no longer exists"))?;
+                    ops::organize(p, project, Some(title), None)?
+                } else if project.starts_with("opencode:") {
+                    ops::oc_rename(p, id, title)?
+                } else {
+                    ops::claude_rename(p, project, id, title)?
+                }
+            }
+            "/api/visibility" => {
+                if !local {
+                    bail!("Only Codex and Antigravity chats can be hidden");
+                }
+                self.chat(project, id).ok_or_else(|| anyhow!("This chat no longer exists"))?;
+                ops::organize(p, project, None, Some(b["hidden"] == true))?
             }
             "/api/delete-sessions" => {
-                let mut ids = vec![];
-                let mut deleted = vec![];
-                let mut active = vec![];
-                for request in b["items"]
-                    .as_array()
-                    .ok_or_else(|| anyhow!("No selection"))?
-                {
-                    let project = string(&request["project"]);
-                    let rows = self.entries(project, "sessions")?;
-                    if let Some(pos) = rows.iter().position(|v| v["id"] == request["id"]) {
-                        if rows[pos]["active"] == true && b["force"] != true {
-                            active.push(request["id"].clone());
-                            continue;
+                let (mut trash, mut deleted, mut active) = (vec![], vec![], vec![]);
+                let mut errors = vec![];
+                for it in b["items"].as_array().ok_or_else(|| anyhow!("Nothing selected"))? {
+                    match self.delete_chat(string(&it["project"]), string(&it["id"]), b["force"] == true) {
+                        Ok(t) => {
+                            trash.push(t);
+                            deleted.push(it["id"].clone());
                         }
-                        let item = rows.remove(pos);
-                        ids.push(self.remove(project, item, None));
-                        deleted.push(request["id"].clone());
+                        Err(e) if e.to_string() == ops::ACTIVE => active.push(it["id"].clone()),
+                        Err(e) => errors.push(e.to_string()),
                     }
                 }
-                return Ok(json!({"deleted":deleted,"active":active,"trash":ids}));
-            }
-            "/api/memory" => {
-                return Ok(
-                    json!({"content":self.history.memories.get(&mem).ok_or_else(||anyhow!("Missing memory"))?}),
-                )
-            }
-            "/api/save-memory" => {
-                let body = string(&b["content"]);
-                let rows = self.entries(p, "memories")?;
-                let new = memory(name, body, now());
-                if let Some(old) = rows.iter_mut().find(|v| v["name"] == name) {
-                    ensure!(b["create"] != true, "Memory already exists");
-                    *old = new;
-                } else {
-                    rows.push(new);
+                if !errors.is_empty() && trash.is_empty() && active.is_empty() {
+                    bail!("{}", errors[0]);
                 }
-                self.history.memories.insert(mem, body.to_string());
+                return Ok(json!({"deleted": deleted, "active": active, "trash": trash, "errors": errors}));
             }
-            "/api/delete-memory" => {
-                let entries = self.entries(p, "memories")?;
-                let i = entries
-                    .iter()
-                    .position(|v| v["name"] == name)
-                    .ok_or_else(|| anyhow!("Missing memory"))?;
-                let entry = entries.remove(i);
-                let body = self.history.memories.remove(&mem);
-                return Ok(json!({"trash":[self.remove(p,entry,body)]}));
+            "/api/memory" => return Ok(json!({"content": ops::memory_read(p, project, name)?})),
+            "/api/save-memory" => ops::memory_write(p, project, name, string(&b["content"]), b["create"] == true)?,
+            "/api/delete-memory" => return Ok(json!({"trash": [ops::memory_delete(p, project, name)?]})),
+            "/api/delete-memories" => {
+                let mut trash = vec![];
+                for it in b["items"].as_array().ok_or_else(|| anyhow!("Nothing selected"))? {
+                    let r = if it["rules"] == true {
+                        ops::rules_delete(p)
+                    } else {
+                        ops::memory_delete(p, string(&it["project"]), string(&it["name"]))
+                    };
+                    match r {
+                        Ok(t) => trash.push(t),
+                        Err(e) if trash.is_empty() => return Err(e),
+                        Err(e) => return Ok(json!({"trash": trash, "error": e.to_string()})),
+                    }
+                }
+                return Ok(json!({"trash": trash}));
             }
-            "/api/oc-rules" => {
-                return Ok(json!({"content":self.history.rules.as_deref().unwrap_or("")}))
-            }
-            "/api/save-oc-rules" => self.history.rules = Some(string(&b["content"]).into()),
-            "/api/delete-oc-rules" => {
-                let body = self
-                    .history
-                    .rules
-                    .take()
-                    .ok_or_else(|| anyhow!("Missing rules"))?;
-                return Ok(
-                    json!({"trash":[self.remove("opencode-global",json!({"name":"AGENTS.md"}),Some(body))]}),
-                );
-            }
-            "/api/trash/restore" => self.restore(id)?,
-            "/api/trash/purge" => {
-                if id.is_empty() {
-                    self.trash.clear()
+            "/api/oc-rules" => return Ok(json!({"content": ops::rules_read(p)})),
+            "/api/save-oc-rules" => ops::rules_write(p, string(&b["content"]))?,
+            "/api/delete-oc-rules" => return Ok(json!({"trash": [ops::rules_delete(p)?]})),
+            "/api/trash/restore" => ops::trash_restore(p, id)?,
+            "/api/trash/purge" => ops::trash_purge(p, Some(id).filter(|i| !i.is_empty()))?,
+            "/api/update" => {
+                return if b["latest"].is_string() {
+                    update::install(string(&b["latest"]), string(&b["digest"]))
                 } else {
-                    self.trash.remove(id);
+                    update::latest()
                 }
             }
-            _ => bail!("Unsupported preview action"),
+            "/api/ping" => (),
+            _ => bail!("Unknown action {route}"),
         }
-        Ok(json!({"ok":true}))
+        Ok(json!({"ok": true}))
     }
 }
 
-type State = Mutex<Option<Preview>>;
+type State = Mutex<Option<App>>;
+
 #[tauri::command]
 async fn request(app: tauri::AppHandle, route: String, payload: V) -> Result<V, String> {
-    if route == "/preview-ready" {
-        if env::args().any(|arg| arg == "--smoke-test") {
-            println!("Preview rendered: {} rows", payload["rows"]);
+    if route == "/smoke-test-ready" {
+        if env::args().any(|a| a == "--smoke-test") {
+            println!("Rendered: {} rows", payload["rows"]);
             app.exit(0);
         }
         return Ok(V::Null);
     }
     tauri::async_runtime::spawn_blocking(move || -> Result<V> {
+        // Update checks talk to the network, so they don't hold up everything else.
+        if route == "/api/update" {
+            return if payload["latest"].is_string() {
+                update::install(string(&payload["latest"]), string(&payload["digest"]))
+            } else {
+                update::latest()
+            };
+        }
         let state = app.state::<State>();
-        let mut guard = state.lock().map_err(|_| anyhow!("Reopen the preview"))?;
-        if guard.is_none() || route == "/api/reset" {
-            *guard = Some(Preview {
-                history: scan()?,
-                ..Default::default()
-            });
+        let mut guard = state.lock().map_err(|_| anyhow!("Please reopen the app"))?;
+        if guard.is_none() {
+            *guard = Some(App::new(Paths::from_env()?));
         }
-        if route == "/api/reset" {
-            return Ok(json!({"ok":true}));
-        }
-        guard.as_mut().unwrap().handle(&route, payload)
+        guard.as_mut().unwrap().handle(&route, &payload)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -225,23 +170,65 @@ async fn request(app: tauri::AppHandle, route: String, payload: V) -> Result<V, 
 }
 
 fn main() {
-    if env::args().any(|a| a == "--summary") {
-        let h = scan().expect("Reading history");
+    let args: Vec<String> = env::args().collect();
+    if args.iter().any(|a| a == "--version") {
+        return println!("Agent Chat Manager {}", update::VERSION);
+    }
+    if args.iter().any(|a| a == "--uninstall") {
+        return update::uninstall();
+    }
+    if args.iter().any(|a| a == "--install") {
+        return update::ensure_installed();
+    }
+    if args.iter().any(|a| a == "--summary") {
+        let h = History::scan(&Paths::from_env().expect("home folder"));
         let mut counts = BTreeMap::new();
         for p in h.projects.values() {
             for s in p["sessions"].as_array().unwrap() {
-                *counts.entry(string(&s["source"])).or_insert(0) += 1;
+                *counts.entry(string(&s["source"]).to_string()).or_insert(0) += 1;
             }
         }
-        println!(
-            "Chats {counts:?}, memories {}, warnings {}",
-            h.memories.len(),
-            h.warnings.len()
-        );
+        let memories: usize = h.projects.values().map(|p| p["memories"].as_array().map_or(0, Vec::len)).sum();
+        return println!("Chats {counts:?}, memories {memories}, warnings {}", h.warnings.len());
+    }
+    // Development only: run one request without a window, e.g. --call /api/all '{}'
+    #[cfg(debug_assertions)]
+    if let Some(i) = args.iter().position(|a| a == "--call") {
+        let mut app = App::new(Paths::from_env().expect("home folder"));
+        let body: V = serde_json::from_str(args.get(i + 2).map_or("{}", |s| s)).expect("JSON body");
+        match app.handle(&args[i + 1], &body) {
+            Ok(v) => println!("{v}"),
+            Err(e) => println!("ERROR: {e}"),
+        }
         return;
     }
+    if !args.iter().any(|a| a == "--smoke-test") {
+        update::ensure_installed();
+    }
+    // The desktop matches windows to menu entries (and taskbar pins) by this name.
+    glib::set_prgname(Some(update::APP_ID));
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(State::new(None))
+        .setup(|_app| {
+            // Development only: run a script in the page a moment after it opens, e.g. to try the UI.
+            #[cfg(debug_assertions)]
+            if let Some(js) = env::args().skip_while(|a| a != "--eval").nth(1) {
+                let w = _app.get_webview_window("main").expect("main window");
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(3));
+                    let _ = w.eval(&js);
+                });
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![request])
         .run(tauri::generate_context!())
         .expect("Starting Agent Chat Manager");
@@ -250,85 +237,168 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs;
+    use std::{fs, path::Path};
+
+    fn app(root: &Path) -> App {
+        App::new(Paths::under(root))
+    }
+    const SID: &str = "00000000-0000-4000-8000-000000000001";
+
     #[test]
-    fn preview_roundtrip() -> Result<()> {
+    fn claude_chat_delete_restore_rename() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
-        let claude = root.join(".claude/projects/example");
-        fs::create_dir_all(claude.join("memory"))?;
-        let transcript = claude.join("first.jsonl");
-        let original = r#"{"type":"user","entrypoint":"cli","message":{"content":"Hello"}}"#;
+        let proj = root.join(".claude/projects/-tmp-example");
+        fs::create_dir_all(proj.join(SID).join("tool-results"))?;
+        fs::write(proj.join(SID).join("tool-results/a.txt"), "tool output")?;
+        fs::create_dir_all(root.join(".claude/file-history").join(SID))?;
+        let transcript = proj.join(format!("{SID}.jsonl"));
+        let original = "{\"type\":\"user\",\"entrypoint\":\"cli\",\"cwd\":\"/tmp/example\",\"message\":{\"content\":\"Hello\"}}\n";
         fs::write(&transcript, original)?;
-        fs::write(claude.join("memory/test.md"), "original")?;
-        fs::create_dir_all(root.join("sessions"))?;
-        fs::write(
-            root.join("sessions/rollout-id.jsonl"),
-            r#"{"type":"session_meta","payload":{"id":"id","cwd":"/sample"}}
-{"type":"event_msg","payload":{"type":"user_message","message":"hi"}}
-{"partial":"#,
-        )?;
-        let mut app = Preview {
-            history: History::scan(root, root, root, root),
-            ..Default::default()
-        };
-        let item = json!({"project":"example","id":"first"});
-        assert_eq!(
-            app.handle("/api/conversation", item.clone())?["messages"][0]["text"],
-            "Hello"
-        );
-        let items = json!([item,{"project":"codex:id","id":"id"}]);
-        let deleted = app.handle("/api/delete-sessions", json!({"items":items,"force":true}))?;
-        assert_eq!(deleted["trash"].as_array().unwrap().len(), 2);
-        for id in deleted["trash"].as_array().unwrap() {
-            app.handle("/api/trash/restore", json!({"id":id}))?;
-        }
-        assert_eq!(
-            app.history.projects["example"]["sessions"]
-                .as_array()
-                .unwrap()
-                .len(),
-            1
-        );
-        let mem = json!({"project":"example","name":"test.md","content":"new"});
-        app.handle("/api/save-memory", mem.clone())?;
-        let removed = app.handle("/api/delete-memory", mem.clone())?;
-        app.restore(string(&removed["trash"][0]))?;
-        assert_eq!(app.handle("/api/memory", mem)?["content"], "new");
-        assert_eq!(fs::read_to_string(transcript)?, original);
-        assert_eq!(
-            fs::read_to_string(claude.join("memory/test.md"))?,
-            "original"
-        );
+        let mut a = app(root);
+        let list = a.handle("/api/all", &json!({}))?;
+        assert_eq!(list["projects"][0]["sessions"][0]["source"], "terminal");
+        let item = json!({"project":"-tmp-example","id":SID});
+        assert_eq!(a.handle("/api/conversation", &item)?["messages"][0]["text"], "Hello");
+        // Just written, so it counts as open until forced.
+        let r = a.handle("/api/delete-sessions", &json!({"items":[item]}))?;
+        assert_eq!(r["active"][0], SID);
+        assert!(transcript.exists());
+        let r = a.handle("/api/delete-sessions", &json!({"items":[item],"force":true}))?;
+        assert!(!transcript.exists() && !proj.join(SID).exists() && !root.join(".claude/file-history").join(SID).exists());
+        assert_eq!(a.handle("/api/all", &json!({}))?["trash"][0]["label"], "Hello");
+        a.handle("/api/trash/restore", &json!({"id": r["trash"][0]}))?;
+        assert_eq!(fs::read_to_string(&transcript)?, original);
+        assert_eq!(fs::read_to_string(proj.join(SID).join("tool-results/a.txt"))?, "tool output");
+        assert!(ops::trash_list(&a.paths).is_empty());
+        a.handle("/api/rename-session", &json!({"project":"-tmp-example","id":SID,"title":"New name"}))?;
+        assert_eq!(a.handle("/api/all", &json!({}))?["projects"][0]["sessions"][0]["title"], "New name");
         Ok(())
     }
+
     #[test]
-    fn other_providers() -> Result<()> {
+    fn memories_and_index() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let mem = root.join(".claude/projects/-tmp-example/memory");
+        fs::create_dir_all(&mem)?;
+        let index = "- [One](one.md) — first\n- [Two](two.md) — second\n";
+        fs::write(mem.join("MEMORY.md"), index)?;
+        fs::write(mem.join("one.md"), "---\nname: one\n---\nfirst")?;
+        fs::write(mem.join("two.md"), "---\nname: two\n---\nsecond")?;
+        let mut a = app(root);
+        a.handle("/api/all", &json!({}))?;
+        let p = "-tmp-example";
+        assert!(a.handle("/api/memory", &json!({"project":p,"name":"../x.md"})).is_err());
+        assert!(a.handle("/api/save-memory", &json!({"project":"..","name":"x.md","content":"x"})).is_err());
+        a.handle("/api/save-memory", &json!({"project":p,"name":"one.md","content":"changed"}))?;
+        assert_eq!(fs::read_to_string(mem.join("one.md"))?, "changed");
+        assert!(a.handle("/api/save-memory", &json!({"project":p,"name":"one.md","content":"x","create":true})).is_err());
+        let r = a.handle("/api/delete-memories", &json!({"items":[{"project":p,"name":"one.md"},{"project":p,"name":"two.md"}]}))?;
+        assert_eq!(fs::read_to_string(mem.join("MEMORY.md"))?, "");
+        assert!(!mem.join("one.md").exists());
+        for id in r["trash"].as_array().unwrap().iter().rev() {
+            a.handle("/api/trash/restore", &json!({"id":id}))?;
+        }
+        assert_eq!(fs::read_to_string(mem.join("MEMORY.md"))?, index);
+        assert_eq!(fs::read_to_string(mem.join("two.md"))?, "---\nname: two\n---\nsecond");
+        Ok(())
+    }
+
+    #[test]
+    fn opencode_delete_restore() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let p = Paths::under(root);
+        fs::create_dir_all(p.oc_db.parent().unwrap())?;
+        let db = rusqlite::Connection::open(&p.oc_db)?;
+        db.execute_batch(
+            "CREATE TABLE project(id,worktree);
+             CREATE TABLE session_v2(id PRIMARY KEY,project_id,directory,title,time_created,time_updated,parent_id,time_busy,time_idle);
+             CREATE TABLE session_message(session_id,id,type,seq,data,time_created);
+             CREATE TABLE session_part(session_id,message_id,type,ordinal,data,blob);
+             INSERT INTO session_v2 VALUES('ses_a','p','/example','test',1000,2000,NULL,NULL,NULL);
+             INSERT INTO session_v2 VALUES('ses_b','p','/example','helper',1000,2000,'ses_a',NULL,NULL);
+             INSERT INTO session_message VALUES('ses_a','m','user',1,'{\"text\":\"sample\"}',1000);
+             INSERT INTO session_part VALUES('ses_b','m2','text',0,'{\"text\":\"x\"}',x'00ff10');",
+        )?;
+        let dump = |db: &rusqlite::Connection| -> Vec<String> {
+            ["session_v2", "session_message", "session_part"].iter().map(|t| {
+                let mut q = db.prepare(&format!("SELECT quote(rowid)||'|'||* FROM {t}")).unwrap_or_else(|_| db.prepare(&format!("SELECT * FROM {t}")).unwrap());
+                let n = q.column_count();
+                q.query_map([], |r| Ok((0..n).map(|i| format!("{:?}", r.get_ref(i).unwrap())).collect::<Vec<_>>().join(","))).unwrap()
+                    .map(Result::unwrap).collect::<Vec<_>>().join(";")
+            }).collect()
+        };
+        let before = dump(&db);
+        let mut a = app(root);
+        a.handle("/api/all", &json!({}))?;
+        let r = a.handle("/api/delete-sessions", &json!({"items":[{"project":"opencode:p","id":"ses_a"}]}))?;
+        assert_eq!(r["deleted"][0], "ses_a");
+        assert_eq!(db.query_row("SELECT count(*) FROM session_v2", [], |r| r.get::<_, i64>(0))?, 0);
+        a.handle("/api/trash/restore", &json!({"id":r["trash"][0]}))?;
+        assert_eq!(dump(&db), before);
+        a.handle("/api/rename-session", &json!({"project":"opencode:p","id":"ses_a","title":"Renamed"}))?;
+        assert_eq!(db.query_row("SELECT title FROM session_v2 WHERE id='ses_a'", [], |r| r.get::<_, String>(0))?, "Renamed");
+        Ok(())
+    }
+
+    #[test]
+    fn codex_delete_restore() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let p = Paths::under(root);
+        let day = p.codex.join("sessions/2026/12/20");
+        fs::create_dir_all(&day)?;
+        let rollout = day.join(format!("rollout-2026-12-20T10-00-00-{SID}.jsonl"));
+        let body = format!("{{\"type\":\"session_meta\",\"payload\":{{\"id\":\"{SID}\",\"cwd\":\"/proj\"}}}}\n{{\"type\":\"event_msg\",\"payload\":{{\"type\":\"user_message\",\"message\":\"Hi\"}}}}\n");
+        fs::write(&rollout, &body)?;
+        let index = format!("{{\"id\":\"other\",\"thread_name\":\"Other\"}}\n{{\"id\":\"{SID}\",\"thread_name\":\"Mine\"}}\n");
+        fs::write(p.codex.join("session_index.jsonl"), &index)?;
+        let state = rusqlite::Connection::open(p.codex.join("state_5.sqlite"))?;
+        state.execute_batch(&format!(
+            "CREATE TABLE threads(id PRIMARY KEY, rollout_path, title);
+             CREATE TABLE thread_attachments(thread_id REFERENCES threads(id), name);
+             INSERT INTO threads VALUES('{SID}','{}','Mine');
+             INSERT INTO thread_attachments VALUES('{SID}','file');", rollout.display()))?;
+        drop(state);
+        let mut a = app(root);
+        let list = a.handle("/api/all", &json!({}))?;
+        assert_eq!(list["projects"][0]["sessions"][0]["title"], "Mine");
+        let item = json!({"project":format!("codex:{SID}"),"id":SID});
+        let r = a.handle("/api/delete-sessions", &json!({"items":[item],"force":true}))?;
+        assert_eq!(r["deleted"][0], SID, "{r}");
+        assert!(!rollout.exists());
+        assert_eq!(fs::read_to_string(p.codex.join("session_index.jsonl"))?, "{\"id\":\"other\",\"thread_name\":\"Other\"}\n");
+        let state = rusqlite::Connection::open(p.codex.join("state_5.sqlite"))?;
+        assert_eq!(state.query_row("SELECT count(*) FROM threads", [], |r| r.get::<_, i64>(0))?, 0);
+        a.handle("/api/trash/restore", &json!({"id":r["trash"][0]}))?;
+        assert_eq!(fs::read_to_string(&rollout)?, body);
+        assert_eq!(fs::read_to_string(p.codex.join("session_index.jsonl"))?, index);
+        assert_eq!(state.query_row("SELECT count(*) FROM thread_attachments", [], |r| r.get::<_, i64>(0))?, 1);
+        // Codex renames and hides are kept by the manager, not in Codex's files.
+        a.handle("/api/rename-session", &json!({"project":format!("codex:{SID}"),"id":SID,"title":"Local name"}))?;
+        a.handle("/api/visibility", &json!({"project":format!("codex:{SID}"),"id":SID,"hidden":true}))?;
+        let s = &a.handle("/api/all", &json!({}))?["projects"][0]["sessions"][0];
+        assert_eq!((s["title"].as_str(), s["hidden"].as_bool()), (Some("Local name"), Some(true)));
+        assert_eq!(fs::read_to_string(&rollout)?, body);
+        Ok(())
+    }
+
+    #[test]
+    fn antigravity_is_hide_only() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let root = dir.path();
         let log = root.join(".gemini/antigravity-cli/brain/sample/.system_generated/logs");
         fs::create_dir_all(&log)?;
-        fs::write(
-            log.join("transcript.jsonl"),
-            r#"{"type":"USER_INPUT","content":"test"}"#,
-        )?;
-        fs::create_dir_all(root.join("opencode"))?;
-        let db = rusqlite::Connection::open(root.join("opencode/opencode.db"))?;
-        db.execute_batch(
-            "CREATE TABLE project(id,worktree);
- CREATE TABLE session_v2(id,project_id,directory,title,time_created,time_updated,parent_id);
- CREATE TABLE session_message(session_id,id,type,seq,data,time_created);
- CREATE TABLE session_part(session_id,message_id,type,ordinal,data);
- INSERT INTO session_v2 VALUES('s','p','/example','test',1000,2000,NULL);
- INSERT INTO session_message VALUES('s','m','user',1,'{\"text\":\"sample\"}',1000);",
-        )?;
-        let history = History::scan(root, root, root, root);
-        assert!(history.warnings.is_empty());
-        assert_eq!(history.messages.len(), 2);
-        assert_eq!(
-            history.messages[&("opencode:p".into(), "s".into())][0]["text"],
-            "sample"
-        );
+        fs::write(log.join("transcript.jsonl"), r#"{"type":"USER_INPUT","content":"<USER_REQUEST>test</USER_REQUEST>"}"#)?;
+        let mut a = app(root);
+        let list = a.handle("/api/all", &json!({}))?;
+        let s = &list["projects"][0]["sessions"][0];
+        assert_eq!(s["title"], "test");
+        let item = json!({"project":s["project"],"id":s["id"]});
+        assert!(a.handle("/api/delete-sessions", &json!({"items":[item],"force":true})).is_err());
+        assert!(log.join("transcript.jsonl").exists());
         Ok(())
     }
 }

@@ -1,10 +1,10 @@
 {
-  "productName": "Agent Chat Manager Preview",
-  "identifier": "local.AgentChatManagerPreview",
+  "productName": "Agent Chat Manager",
+  "identifier": "local.ClaudeCodeManager",
   "build": {"frontendDist":"../ui"},
   "app": {
     "withGlobalTauri": true,
-    "windows": [{"title":"Agent Chat Manager · Rust preview","width":1180,"height":780,"minWidth":750,"minHeight":500}],
+    "windows": [{"label":"main","title":"Agent Chat Manager","width":1180,"height":780,"minWidth":750,"minHeight":500}],
     "security":{"csp":"default-src 'self'; connect-src ipc: http://ipc.localhost; style-src 'self' 'unsafe-inline'; img-src 'self' data:"}
   },
   "bundle":{"active":false}

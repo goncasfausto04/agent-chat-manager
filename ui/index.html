@@ -6,681 +6,536 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
-    --bg: #f6f6f7; --panel: #fff; --side: #eeeef0; --ink: #141418; --muted: #65656f; --line: #dedee3;
-    --hover: #0000000a; --accent: #c71936; --accent-soft: #c719361f; --danger: #b3261e; --ok: #2e7d4f;
-    --terminal: #3b6ea8; --vscode: #2f8f9d; --app: #c71936; --opencode: #7c5cc4; --other: #7a7468;
-    --radius: 10px;
+    color-scheme: light dark;
+    --bg: #f5f5f6; --panel: #fff; --side: #ececee; --ink: #141417; --muted: #6a6a73; --line: #dcdce1;
+    --hover: #00000009; --accent: #c8102e; --accent-soft: #c8102e14; --ok: #2e7d4f;
+    --claude: #d4552f; --codex: #10a37f; --opencode: #7c5cc4; --antigravity: #4a7fe0;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0c0c0e; --panel: #17171b; --side: #111114; --ink: #f4f4f6; --muted: #ababB5; --line: #303036;
-            --hover: #ffffff0d; --accent: #ff5268; --accent-soft: #ff526826; --danger: #ef6b62; --ok: #5cc28a;
-            --terminal: #7aa7dc; --vscode: #6cc3cf; --app: #ff8291; --opencode: #a68cf0; --other: #a8a293; }
+    :root { --bg: #0d0d0f; --panel: #17171a; --side: #111113; --ink: #f2f2f4; --muted: #9d9da6; --line: #2a2a30;
+            --hover: #ffffff0b; --accent: #ff4d63; --accent-soft: #ff4d6318; --ok: #5cc28a;
+            --claude: #f08a64; --codex: #3fd0a5; --opencode: #a68cf0; --antigravity: #7fa8f5; }
   }
-  :root { color-scheme: light dark; }
   * { box-sizing: border-box; }
-  html, body { height: 100%; }
-  body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink);
-         display: grid; grid-template-columns: 250px 1fr; }
-  button { font: inherit; color: inherit; }
-  kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; color: var(--muted); }
+  html, body { height: 100%; margin: 0; }
+  body { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink);
+         display: grid; grid-template-columns: 220px minmax(0, 1fr); overflow: hidden; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; stroke-width: 1.8; fill: none;
+          stroke-linecap: round; stroke-linejoin: round; }
 
-  /* ---------- sidebar ---------- */
-  aside { background: var(--side); border-right: 1px solid var(--line); height: 100vh; position: sticky; top: 0;
-          display: flex; flex-direction: column; overflow: hidden; }
-  .brand { padding: 16px 16px 10px; font-weight: 700; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-  .brand .logo { width: 22px; height: 22px; border-radius: 6px; background: var(--accent); color: #fff; display: grid;
-                 place-items: center; font-size: 13px; }
-  .nav { padding: 0 8px; }
-  .navbtn { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 8px 10px;
-            border-radius: 8px; cursor: pointer; text-align: left; font-weight: 500; }
-  .navbtn:hover { background: var(--hover); }
-  .navbtn.on { background: var(--panel); box-shadow: 0 1px 2px #0000001a; }
-  .navbtn .ico { width: 18px; text-align: center; }
-  .navbtn .n { margin-left: auto; font-size: 12px; color: var(--muted); }
-  .side-h { padding: 18px 18px 6px; font-size: 11px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
-  .projects { flex: 1; overflow: auto; padding: 0 8px 8px; }
-  .projbtn { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; padding: 6px 10px;
-             border-radius: 8px; cursor: pointer; text-align: left; }
-  .projbtn:hover { background: var(--hover); }
-  .projbtn.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
-  .projbtn .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .projbtn .n { font-size: 12px; color: var(--muted); }
-  .side-foot { border-top: 1px solid var(--line); padding: 10px 12px; display: flex; gap: 8px; }
-  .side-foot button { flex: 1; }
+  /* sidebar */
+  aside { background: var(--side); border-right: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 18px 16px 14px; font-weight: 700; letter-spacing: -.3px; }
+  .brand svg { width: 28px; height: 28px; flex: none; }
+  nav { padding: 0 8px; display: grid; gap: 2px; }
+  .side-btn { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; border-radius: 8px;
+              padding: 7px 10px; text-align: left; color: var(--muted); }
+  .side-btn:hover { background: var(--hover); color: var(--ink); }
+  .side-btn.on { background: var(--panel); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px #0000000f; }
+  .side-btn.on svg { color: var(--accent); }
+  .side-btn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .side-btn .n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 400; }
+  .side-h { margin: 18px 18px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  #projects { padding: 0 8px; overflow-y: auto; min-height: 0; flex: 1; display: grid; align-content: start; gap: 1px; }
+  #projects .side-btn { padding: 5px 10px; font-size: 13px; }
+  .side-foot { padding: 12px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: grid; gap: 8px; }
+  .side-foot .btn { width: 100%; justify-content: center; }
 
-  /* ---------- main ---------- */
-  main { min-width: 0; height: 100vh; overflow: auto; }
-  .topbar { position: sticky; top: 0; z-index: 4; background: color-mix(in srgb, var(--bg) 92%, transparent);
-            backdrop-filter: blur(6px); padding: 16px 28px 12px; border-bottom: 1px solid var(--line); }
-  .topbar h1 { margin: 0 0 10px; font-size: 20px; font-weight: 650; display: flex; align-items: baseline; gap: 10px; }
-  .topbar h1 small { font-size: 13px; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-  .search { position: relative; flex: 1; min-width: 220px; max-width: 420px; }
-  .search input { width: 100%; padding: 8px 34px 8px 32px; border-radius: 9px; border: 1px solid var(--line);
-                  background: var(--panel); color: var(--ink); font: inherit; }
-  .search input:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
-  .search .mag { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); }
-  .search kbd { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); }
-  .seg { order: 2; flex-wrap: wrap; display: inline-flex; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 2px; }
-  .seg button { border: 0; background: none; padding: 5px 11px; border-radius: 7px; cursor: pointer; display: flex; gap: 6px;
-                align-items: center; white-space: nowrap; }
-  .seg button:hover { background: var(--hover); }
-  .seg button.on { background: #be1633; color: white; }
-  .seg .n { font-size: 11.5px; opacity: .7; }
-  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-  select { font: inherit; padding: 6px 8px; border-radius: 9px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
-  .content { padding: 8px 28px 110px; max-width: 1100px; }
+  /* main */
+  main { overflow-y: auto; min-height: 0; scrollbar-gutter: stable; }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 28px 110px; }
+  header { position: sticky; top: 0; z-index: 3; background: var(--bg); padding: 20px 0 12px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  h1 { font-size: 20px; margin: 0; letter-spacing: -.4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1 small { font-size: 14px; font-weight: 400; color: var(--muted); }
+  .search { flex: 1; position: relative; max-width: 420px; min-width: 140px; margin-left: auto; }
+  .search svg { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+  .search input { width: 100%; height: 36px; padding: 0 12px 0 34px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); outline: none; }
+  .search input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .filters { margin-top: 14px; align-items: flex-start; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; border-radius: 999px;
+          border: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 13px; }
+  .chip:hover { color: var(--ink); }
+  .chip.on { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+  .chip .n { opacity: .7; font-variant-numeric: tabular-nums; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; display: inline-block; }
+  select { height: 30px; line-height: normal; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); padding: 0 8px; }
 
-  .btn { border: 1px solid var(--line); background: var(--panel); padding: 6px 12px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 8px;
+         border: 1px solid var(--line); background: var(--panel); white-space: nowrap; }
   .btn:hover { border-color: var(--muted); }
-  .btn.primary { background: #be1633; border-color: var(--accent); color: #fff; }
-  .btn.danger { color: var(--danger); }
-  .btn.danger.solid { background: var(--danger); border-color: var(--danger); color: #fff; }
-  .btn:disabled { opacity: .45; cursor: default; }
-  .icon { border: 0; background: none; width: 30px; height: 30px; border-radius: 7px; cursor: pointer; color: var(--muted);
-          display: grid; place-items: center; font-size: 15px; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.danger { color: var(--accent); }
+  .btn.danger.solid { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.ghost { border-color: transparent; background: none; color: var(--muted); }
+  .btn.ghost:hover { color: var(--ink); background: var(--hover); }
+  .icon { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: none;
+          border-radius: 7px; color: var(--muted); flex: none; }
   .icon:hover { background: var(--hover); color: var(--ink); }
-  .icon.del:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+  .icon.del:hover { color: var(--accent); }
 
-  .section { display: flex; align-items: center; gap: 10px; margin: 22px 0 8px; padding: 0 4px; }
-  .section h2 { margin: 0; font-size: 13px; font-weight: 650; display: flex; gap: 8px; align-items: center; }
-  .section .n { color: var(--muted); font-weight: 400; }
-  .section .line { flex: 1; height: 1px; background: var(--line); }
-  .section label { font-size: 12px; color: var(--muted); display: flex; gap: 5px; align-items: center; cursor: pointer; }
-
-  .list { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .item { display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center; padding: 11px 12px 11px 14px;
-          border-top: 1px solid var(--line); cursor: pointer; position: relative; }
+  /* list */
+  .list-head { display: flex; align-items: center; gap: 8px; padding: 4px 14px 8px; color: var(--muted); font-size: 13px; }
+  .list-head label { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+  .list { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .item { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 12px; align-items: center;
+          padding: 11px 14px; border-top: 1px solid var(--line); cursor: pointer; }
   .item:first-child { border-top: 0; }
   .item:hover { background: var(--hover); }
   .item.sel { background: var(--accent-soft); }
-  .item input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; opacity: .35; }
-  .item:hover input[type=checkbox], .item input:checked, body.selecting .item input[type=checkbox] { opacity: 1; }
-  .item .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .item .m { color: var(--muted); font-size: 12.5px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .item .m .sep { opacity: .5; }
-  .item .s { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 1px; }
-  .item .acts { display: flex; gap: 2px; opacity: 0; transition: opacity .1s; }
+  .item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+  .t { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m { font-size: 12.5px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 2px; align-items: center; }
+  .m .who { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); }
+  .end { display: flex; align-items: center; gap: 2px; color: var(--muted); font-size: 12.5px; }
+  .end time { margin-right: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .acts { display: flex; opacity: 0; }
   .item:hover .acts, .item:focus-within .acts { opacity: 1; }
-  .item input.rename { width: 100%; font: inherit; font-weight: 600; padding: 3px 7px; border: 1px solid var(--accent);
-                       border-radius: 6px; background: var(--bg); color: var(--ink); }
-  .pill { font-size: 11px; padding: 0 7px; border-radius: 999px; font-weight: 600; border: 1px solid currentColor; line-height: 17px; }
-  .pill.src { border: 0; padding: 0; display: inline-flex; gap: 5px; align-items: center; font-weight: 500; }
-
-  .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
-  .empty .big { font-size: 34px; margin-bottom: 6px; }
-  .hint { color: var(--muted); font-size: 12.5px; margin: 12px 4px 0; }
-
-  .bulk { position: fixed; bottom: 22px; left: calc(50% + 125px); transform: translate(-50%, 200%); transition: transform .18s, visibility .18s; visibility: hidden;
-          background: var(--ink); color: var(--panel); padding: 8px 8px 8px 16px; border-radius: 12px; display: flex; gap: 8px;
-          align-items: center; box-shadow: 0 8px 28px #0005; z-index: 8; }
-  .bulk.show { transform: translate(-50%, 0); visibility: visible; }
-  .bulk .btn { background: transparent; color: var(--panel); border-color: #fff4; }
-  .bulk .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  input.rename { width: 100%; font-weight: 550; border: 1px solid var(--accent); border-radius: 6px; padding: 2px 6px; background: var(--bg); }
+  .open { color: var(--ok); }
+  .more { text-align: center; margin-top: 14px; font-size: 13px; color: var(--muted); }
+  .link { border: 0; background: none; color: var(--accent); padding: 0; }
+  .link:hover { text-decoration: underline; }
 
   /* memories */
-  .mem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; cursor: pointer;
-          display: flex; flex-direction: column; gap: 4px; min-height: 104px; }
-  .card:hover { border-color: var(--muted); }
-  .card .t { font-weight: 600; display: flex; gap: 6px; align-items: center; }
-  .card .d { color: var(--muted); font-size: 12.5px; flex: 1; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-  .card .f { color: var(--muted); font-size: 11.5px; }
-  .card.add { border-style: dashed; align-items: center; justify-content: center; color: var(--muted); font-weight: 500; }
-  .card.add:hover { color: var(--accent); border-color: var(--accent); }
-  .type-user { color: #8e5bd0; } .type-feedback { color: #c27c0e; } .type-project { color: var(--vscode); } .type-reference { color: var(--terminal); }
+  .group { margin: 24px 0 8px; display: flex; align-items: center; gap: 10px; min-height: 28px; }
+  .group:first-child { margin-top: 4px; }
+  .group h2 { font-size: 13px; margin: 0; font-weight: 600; }
+  .group .n { font-size: 12px; color: var(--muted); }
+  .group .btn { margin-left: auto; height: 28px; font-size: 13px; }
+  .item.plain { grid-template-columns: minmax(0, 1fr) auto; }
+  .desc { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  .empty { text-align: center; color: var(--muted); padding: 70px 20px; }
+  .empty .btn { margin-top: 14px; }
+
+  /* selection bar */
+  .bar { position: fixed; left: calc(50% + 110px); bottom: 22px; transform: translate(-50%, 160%); visibility: hidden;
+         transition: transform .16s, visibility .16s; background: var(--ink); color: var(--bg); border-radius: 12px;
+         padding: 7px 7px 7px 16px; display: flex; align-items: center; gap: 10px; box-shadow: 0 10px 30px #0006; z-index: 5; white-space: nowrap; }
+  .bar.show { transform: translate(-50%, 0); visibility: visible; }
+  .bar .btn { background: transparent; color: var(--bg); border-color: #8886; }
+  .bar .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 
   /* dialogs */
-  dialog { border: 0; border-radius: 14px; padding: 0; background: var(--panel); color: var(--ink); box-shadow: 0 20px 60px #0006;
-           width: min(880px, 94vw); max-height: 90vh; display: none; flex-direction: column; }
-  dialog[open] { display: flex; }
-  dialog.small { width: min(440px, 92vw); }
-  dialog::backdrop { background: #0007; }
-  .dh { display: flex; gap: 10px; align-items: flex-start; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
-  .dh .tt { flex: 1; min-width: 0; }
-  .dh h3 { margin: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .dh .sub { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
-  .db { padding: 16px 18px; overflow: auto; flex: 1; }
-  .df { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
-  .df .left { margin-right: auto; color: var(--muted); font-size: 12.5px; display: flex; gap: 8px; align-items: center; }
-
-  .chat { display: flex; flex-direction: column; gap: 10px; }
-  .msg { max-width: 88%; padding: 9px 13px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
-  .msg.user { align-self: flex-end; background: var(--accent-soft); border-bottom-right-radius: 4px; }
-  .msg.assistant { align-self: flex-start; background: var(--bg); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
-  .msg .who { display: block; font-size: 11px; color: var(--muted); margin-bottom: 2px; font-weight: 600; }
-  .msg.tool { align-self: flex-start; font: 12px ui-monospace, monospace; color: var(--muted); padding: 0 13px; max-width: 100%; }
-  .msg.noise { opacity: .6; font-size: 12px; max-height: 70px; overflow: hidden; }
-  .chat.hide-tools .msg.tool, .chat.hide-tools .msg.noise { display: none; }
-
-  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
-  .field label { font-size: 12px; font-weight: 600; color: var(--muted); }
-  .field input, .field select, .field textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
-                                                 background: var(--bg); color: var(--ink); }
-  .field input:focus, .field textarea:focus, .field select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  dialog { border: 1px solid var(--line); border-radius: 14px; padding: 0; background: var(--panel); color: var(--ink);
+           width: min(820px, 92vw); max-height: 88vh; box-shadow: 0 24px 70px #0007; }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog.small { width: min(430px, 92vw); }
+  dialog::backdrop { background: #0008; }
+  .dh { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--line); }
+  .dh h3 { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
+  .dh .sub { font-size: 12.5px; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+  .dh .icon { margin-left: auto; }
+  .db { padding: 16px 18px; overflow-y: auto; flex: 1; }
+  .df { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); }
+  .df .left { margin-right: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 14px; }
+  dialog.small .dh, dialog.small .df { border: 0; }
+  dialog.small .db { padding-top: 0; color: var(--muted); }
+  .field { display: grid; gap: 5px; margin-bottom: 14px; }
+  .field:last-child { margin-bottom: 0; }
+  .field label { font-size: 12.5px; font-weight: 600; color: var(--muted); }
+  .field input, .field textarea, textarea.raw { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+         background: var(--bg); outline: none; }
+  .field input:focus, .field textarea:focus, textarea.raw:focus { border-color: var(--accent); }
   .field textarea { min-height: 260px; resize: vertical; line-height: 1.6; }
-  .field .help { font-size: 12px; color: var(--muted); }
-  .row2 { display: grid; grid-template-columns: 1fr 180px; gap: 12px; }
-  textarea.raw { width: 100%; min-height: 52vh; font: 13px/1.55 ui-monospace, monospace; padding: 10px; border: 1px solid var(--line);
-                 border-radius: 8px; background: var(--bg); color: var(--ink); resize: vertical; }
-  .dirty { color: var(--accent); font-weight: 600; }
+  textarea.raw { min-height: 52vh; resize: vertical; font: 13px/1.55 ui-monospace, monospace; }
+  .dirty { color: var(--accent); }
 
-  .toast { position: fixed; bottom: 22px; right: 22px; background: var(--ink); color: var(--panel); padding: 10px 12px 10px 16px;
-           border-radius: 10px; display: flex; gap: 12px; align-items: center; box-shadow: 0 8px 24px #0004; z-index: 30;
-           transform: translateY(200%); transition: transform .2s, visibility .2s; visibility: hidden; max-width: 420px; }
-  .toast.show { transform: translateY(0); visibility: visible; }
-  .toast.err { background: var(--danger); color: #fff; }
-  .toast button { background: none; border: 0; color: var(--accent); font-weight: 700; cursor: pointer; padding: 2px 6px; }
+  .chat { display: grid; gap: 12px; }
+  .msg { padding: 10px 13px; border-radius: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-width: 88%; justify-self: start; }
+  .msg .who { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
+  .msg.user { background: var(--accent-soft); justify-self: end; }
+  .msg.assistant, .msg.artifact { background: var(--bg); border: 1px solid var(--line); }
+  .msg.tool, .msg.system, .msg.noise { font: 12px/1.5 ui-monospace, monospace; color: var(--muted); padding: 2px 13px; }
+  .chat.quiet .msg.tool, .chat.quiet .msg.system, .chat.quiet .msg.noise { display: none; }
+
+  .toast { position: fixed; right: 20px; bottom: 20px; z-index: 20; background: var(--ink); color: var(--bg); border-radius: 10px;
+           padding: 10px 14px; display: flex; gap: 14px; align-items: center; max-width: 420px; box-shadow: 0 10px 30px #0006;
+           transform: translateY(180%); visibility: hidden; transition: transform .18s, visibility .18s; }
+  .toast.show { transform: none; visibility: visible; }
+  .toast.err { background: var(--accent); color: #fff; }
+  .toast button { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 0; }
   .toast.err button { color: #fff; }
-  .brand { padding:20px 16px; gap:10px; letter-spacing:-.3px; }
-  .brand svg { width:32px; height:32px; }
-  .glyph { width:18px; height:18px; stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round; fill:none; vertical-align:middle; }
-  .navbtn { padding:10px 12px; margin-bottom:3px; }
-  .navbtn.on { background:var(--accent-soft); color:var(--accent); box-shadow:none; }
-  .navbtn.on .n { color:inherit; }
-  .seg { flex-basis:100%; border:0; background:none; padding:0; gap:4px; }
-  .seg button { padding:6px 10px; color:var(--muted); }
-  .seg button.on { background:var(--accent-soft); color:var(--accent); font-weight:600; }
-  .search { max-width:none; }
-  .section:first-child { margin-top:12px; }
-  .section label { color:var(--ink); }
-  .section input,.item input[type=checkbox] { margin:0; width:17px; height:17px; accent-color:#cc193b; opacity:.8; }
-  .selection-tip { color:var(--muted); font-size:12px; }
-  .item { user-select:none; grid-template-columns:20px minmax(0,1fr) auto; gap:10px; padding:14px 16px; }
-  .item .m { margin-top:3px; }
-  .item.sel { box-shadow:inset 3px 0 var(--accent); background:var(--accent-soft); }
-  .item .acts { align-items:center; }
-  .item .acts .btn { border:none; background:none; color:var(--muted); }
-  .item .acts .btn:hover { color:var(--ink); background:var(--hover); }
-  .item:focus-visible, button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-  .bulk { background:var(--panel); border:1px solid var(--line); color:var(--ink); box-shadow:0 6px 32px #0004; white-space:nowrap; }
-  .bulk .btn { color:var(--ink); border-color:var(--line); }
-  .bulk .btn.danger { background:#bd1634; border-color:#bd1634; }
-  .content { padding-bottom:110px; }
-  @media (max-width:950px) {
-    body { grid-template-columns:200px minmax(0,1fr); }
-    .brand { font-size:13px; padding:16px 10px; gap:6px; }
-    .brand svg { width:24px; }
-    .topbar,.content { padding-left:14px; padding-right:14px; }
-    .selection-tip,.item .s { display:none; }
-    .bulk { left:calc(50% + 100px); }
+
+  @media (max-width: 760px) {
+    body { grid-template-columns: 60px minmax(0, 1fr); }
+    .brand span, .side-btn .nm, .side-btn .n, .side-h, #projects, .side-foot { display: none; }
+    .side-btn { justify-content: center; }
+    .wrap { padding: 0 16px 110px; }
+    .bar { left: calc(50% + 30px); }
+    .m .opt, .list-head .opt { display: none; }
   }
 </style>
 </head>
 <body>
 <aside>
   <div class="brand"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect x="4" y="4" width="120" height="120" rx="31" fill="#121216" stroke="#36363e" stroke-width="3"/>
-  <path d="M37 24h57a14 14 0 0 1 14 14v32a14 14 0 0 1-14 14H67L45 101V84h-8a14 14 0 0 1-14-14V38a14 14 0 0 1 14-14Z" fill="#f32348"/>
-  <path d="M24 50h53a10 10 0 0 1 10 10v27a10 10 0 0 1-10 10H45l-20 14V97a10 10 0 0 1-10-10V60a10 10 0 0 1 9-10Z" fill="#fafafa" stroke="#121216" stroke-width="5"/>
-  <path d="m33 65 9 9-9 9m20-1h15" stroke="#15151a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-</svg>
- Agent Chat Manager</div>
-  <div class="nav" id="nav"></div>
-  <div class="side-h">Projects</div>
-  <div class="projects" id="projects"></div>
-  <div class="side-foot">
-    <button class="btn" id="reload" title="Rescan files (R)">↻ Refresh</button>
-    <button class="btn" id="quit" title="Stop the app">✕ Quit</button>
-  </div>
+    <rect x="4" y="4" width="120" height="120" rx="31" fill="#121216" stroke="#36363e" stroke-width="3"/>
+    <path d="M37 24h57a14 14 0 0 1 14 14v32a14 14 0 0 1-14 14H67L45 101V84h-8a14 14 0 0 1-14-14V38a14 14 0 0 1 14-14Z" fill="#f32348"/>
+    <path d="M24 50h53a10 10 0 0 1 10 10v27a10 10 0 0 1-10 10H45l-20 14V97a10 10 0 0 1-10-10V60a10 10 0 0 1 9-10Z" fill="#fafafa" stroke="#121216" stroke-width="5"/>
+    <path d="m33 65 9 9-9 9m20-1h15" stroke="#15151a" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  </svg><span>Agent Chat Manager</span></div>
+  <nav id="nav"></nav>
+  <div class="side-h" id="projH">Projects</div>
+  <div id="projects"></div>
+  <div class="side-foot" id="foot"></div>
 </aside>
 
-<main id="mainScroll">
-  <div class="topbar">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px">
-      <h1 id="heading" style="min-width:0;margin:0"></h1>
-      <button class="btn" id="update" style="flex:none">↓ Check for updates</button>
-    </div>
-    <div class="controls">
-      <div class="search"><span class="mag">⌕</span><input id="q" type="search" placeholder="Search…" autocomplete="off"><kbd>/</kbd></div>
-      <div class="seg" id="srcSeg"></div>
-      <button class="btn" id="hiddenChats" hidden></button>
-      <select id="age" aria-label="Last activity">
-        <option value="0">Any age</option>
-        <option value="7">Older than 7 days</option>
-        <option value="30">Older than 30 days</option>
-        <option value="90">Older than 90 days</option>
-        <option value="365">Older than a year</option>
-      </select>
-      <select id="sort" title="Sort">
-        <option value="recent">Last active</option>
-        <option value="created">Newest started</option>
-        <option value="oldest">Oldest first</option>
-        <option value="size">Largest</option>
-        <option value="prompts">Most prompts</option>
-      </select>
-    </div>
+<main id="main">
+  <div class="wrap">
+    <header>
+      <div class="row">
+        <h1 id="heading"></h1>
+        <div class="search"><svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input id="q" type="search" placeholder="Search" autocomplete="off"></div>
+      </div>
+      <div class="row filters" id="filters">
+        <div class="chips" id="chips"></div>
+        <select id="sort" aria-label="Sort">
+          <option value="recent">Newest first</option>
+          <option value="oldest">Oldest first</option>
+          <option value="size">Largest first</option>
+        </select>
+      </div>
+    </header>
+    <div id="content"></div>
   </div>
-  <div class="content" id="content"></div>
 </main>
 
-<div class="bulk" id="bulk">
-  <span id="bulkCount" aria-live="polite"></span>
-  <button class="btn" id="bulkNone" title="Escape">Clear</button>
-  <button class="btn danger" id="bulkDel">Move to Trash</button>
+<div class="bar" id="bar">
+  <span id="barText" aria-live="polite"></span>
+  <button class="btn" id="barClear">Cancel</button>
+  <button class="btn primary" id="barDel">Delete</button>
 </div>
-
 <dialog id="dlg"></dialog>
 <dialog id="ask" class="small"></dialog>
 <div class="toast" id="toast"><span id="toastMsg"></span><span id="toastAct"></span></div>
 
 <script>
-const TOKEN = "__TOKEN__";
-const SRC = {
-  terminal: { name: "Terminal", label: "Claude Code · Terminal", color: "var(--terminal)", ico: "⌨" },
-  vscode:   { name: "VS Code",  label: "Claude Code · VS Code",  color: "var(--vscode)",   ico: "⧉" },
-  app:      { name: "Claude app", label: "Claude Code · Desktop", color: "var(--app)",  ico: "✱" },
-  opencode: { name: "opencode", label: "Created in opencode", color: "var(--opencode)", ico: "◇" },
-  codex: { name: "Codex", label: "Codex", color: "#18aa88" },
-  antigravity: { name: "Antigravity", label: "Google Antigravity", color: "#5686ed" },
-  other:    { name: "Other",    label: "Claude Code · Other", color: "var(--other)", ico: "?" },
+
+/* Assistants. For Claude Code chats, where they were started is shown as a small detail. */
+const AI = {
+  claude:      { name: "Claude Code", color: "var(--claude)" },
+  codex:       { name: "Codex",       color: "var(--codex)" },
+  opencode:    { name: "OpenCode",    color: "var(--opencode)" },
+  antigravity: { name: "Antigravity", color: "var(--antigravity)" },
 };
-const srcKey = s => (SRC[s] && s !== "other" ? s : "other");
+const ORIGIN = { terminal: "Terminal", vscode: "VS Code", app: "Desktop app" };
+const aiOf = s => AI[s.source] ? s.source : "claude";
+const canDelete = s => s.source !== "antigravity";   // Antigravity's own files can't be edited safely, so those chats can only be hidden
 
-const provider = s => ["codex", "antigravity", "opencode"].includes(s.source) ? s.source : "claude";
-const matchesSource = s => state.src === "all" || (provider(s) === state.src &&
-  (state.src !== "claude" || !state.origin || srcKey(s.source) === state.origin));
-
-let data = { projects: [], trash: [] };
-const state = { tab: "conv", src: "all", project: null, q: "", sort: "recent" };
+let data = { projects: [], trash: [], hidden: [] };
+const state = { tab: "chats", ai: "all", project: null, q: "", sort: "recent", hidden: false };
 const selected = new Map();
-let anchor = null;
-let visible = [];
+let anchor = null, shown = [], renaming = null;
 
-function clearSelection() {
-  selected.clear();
-  anchor = null;
-}
-
-function toggleChat(s, range) {
-  const end = visible.findIndex(row => key(row) === key(s));
-  if (end < 0) return;
-  const start = visible.findIndex(row => key(row) === anchor);
-  if (range && start >= 0 && start !== end) {
-    for (const row of visible.slice(Math.min(start,end), Math.max(start,end)+1))
-      selected.set(key(row), row);
-  } else {
-    if (selected.has(key(s))) selected.delete(key(s));
-    else selected.set(key(s), s);
-    anchor = selected.has(key(s)) ? key(s) : null;
-  }
-  syncSelection();
-}
-
-function selectVisible(checked) {
-  clearSelection();
-  if (checked) for (const row of visible) selected.set(key(row),row);
-  syncSelection();
-}
-
-function syncSelection() {
-  const all = $("#selectVisible");
-  if (all) {
-    all.checked = visible.length > 0 && visible.length === selected.size;
-    all.indeterminate = selected.size > 0 && !all.checked;
-  }
-  for (const cb of document.querySelectorAll(".chat-check")) {
-    cb.checked = selected.has(cb.dataset.key);
-    cb.closest(".item").classList.toggle("sel", cb.checked);
-  }
-  document.body.classList.toggle("selecting", selected.size > 0);
-  $("#bulk").classList.toggle("show", selected.size > 0 && state.tab === "conv");
-  $("#bulkCount").textContent = selected.size + " selected · " +
-    fmtSize([...selected.values()].reduce((sum,s) => sum + (s.size || 0), 0));
-}
-
-function switchTab(tab) {
-  state.tab = tab;
-  state.showHidden = false;
-  clearSelection();
-  $("#q").value = state.q = "";
-  render();
-  $("#mainScroll").scrollTop = 0;
-}
-
-function navIcon(name) {
-  const paths = {
-    conv:"M3 4h18v13H9l-6 4z M7 9h10M7 13h6",
-    mem:"M5 3h14v18l-7-5-7 5z",
-    storage:"M3 14h18v7H3z M3 14l4-11h10l4 11 M7 17.5h2",
-    trash:"M3 6h18 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7",
-    edit:"M4 16L16 4l4 4L8 20H4z M13 7l4 4"
-  };
-  const svg = document.createElementNS("http://www.w3.org/2000/svg","svg");
-  svg.setAttribute("viewBox","0 0 24 24");
-  svg.setAttribute("class","glyph");
-  svg.setAttribute("aria-hidden","true");
-  const path = document.createElementNS(svg.namespaceURI,"path");
-  path.setAttribute("d",paths[name]);
-  svg.append(path);
-  return svg;
-}
-
-let renaming = null;
-
+/* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
-
 function el(tag, attrs = {}, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === undefined || v === null || v === false) continue;
+    if (v == null || v === false) continue;
     if (k === "class") e.className = v;
     else if (k === "style") e.style.cssText = v;
     else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
     else if (k === "value") e.value = v;
     else e.setAttribute(k, v);
   }
-  for (const k of kids.flat()) if (k != null && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  for (const k of kids.flat()) if (k != null && k !== false && k !== "") e.append(k instanceof Node ? k : document.createTextNode(String(k)));
   return e;
 }
-
-const rustPreview = !!window.__TAURI__;
-async function api(path, body) {
-  if (rustPreview) {
-    const [route, query] = path.split("?");
-    const payload = body || Object.fromEntries(new URLSearchParams(query));
-    try { return await window.__TAURI__.core.invoke("request", {route, payload}); }
-    catch (error) { throw new Error(String(error)); }
-  }
-  const r = await fetch(path, body
-    ? { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) }
-    : { headers: { "X-Token": TOKEN } });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
+const ICONS = {
+  chats: "M4 5h16v11H9l-5 4z", mem: "M6 3h12v18l-6-4-6 4z",
+  trash: "M4 7h16M10 7V4h4v3M6 7l1 13h10l1-13", folder: "M3 6V4h7l2 3h9v13H3z",
+  all: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", edit: "M4 20h4L19 9l-4-4L4 16zM13 7l4 4",
+  eye: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM4 4l16 16", x: "M6 6l12 12M18 6 6 18",
+};
+function icon(name) {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("class", "i");
+  const p = document.createElementNS(svg.namespaceURI, "path"); p.setAttribute("d", ICONS[name]); svg.append(p);
+  return svg;
 }
-
-/* ---------- formatting ---------- */
-const fmtSize = b => b == null ? "" : b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1) + " MB";
-const toDate = ts => ts == null ? null : typeof ts === "number" ? new Date(ts * 1000) : new Date(ts);
-const fmtDate = ts => { const d = toDate(ts); return d ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "?"; };
-function ago(ts) {
-  const d = toDate(ts); if (!d) return "?";
+async function api(path, body) {
+  const [route, query] = path.split("?");
+  try { return await window.__TAURI__.core.invoke("request", { route, payload: body || Object.fromEntries(new URLSearchParams(query)) }); }
+  catch (e) { throw new Error(String(e)); }
+}
+const size = b => !b ? "" : b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1) + " MB";
+const toDate = t => t == null || t === "" ? null : new Date(typeof t === "number" ? t * 1000 : t);
+const when = s => toDate(s.updated)?.getTime() || (s.mtime || 0) * 1000;
+const fullDate = t => { const d = toDate(t); return d && !isNaN(d) ? d.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : ""; };
+function ago(t) {
+  const d = toDate(t); if (!d || isNaN(d)) return "";
   const s = (Date.now() - d) / 1000;
   if (s < 60) return "just now";
   if (s < 3600) return Math.floor(s / 60) + " min ago";
   if (s < 86400) return Math.floor(s / 3600) + " h ago";
-  if (s < 86400 * 2) return "yesterday";
-  if (s < 86400 * 30) return Math.floor(s / 86400) + " days ago";
+  if (s < 172800) return "yesterday";
+  if (s < 30 * 86400) return Math.floor(s / 86400) + " days ago";
   return d.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 }
-const shortName = label => {
-  if (!label) return "?";
-  if (label.startsWith("Claude app")) return "Claude app workspace";
-  const home = label.match(/^\/home\/[^/]+\/?$/);
-  if (home) return "Home folder";
-  return label.split("/").filter(Boolean).pop() || label;
-};
+const folder = label => !label ? "?" : /^\/home\/[^/]+\/?$/.test(label) ? "Home folder"
+  : label.startsWith("Claude app") ? "Claude app" : label.split("/").filter(Boolean).pop() || label;
+/* "\"quoted\"" header values and file-style names like "save-tokens.md" read as plain words. */
+const unquote = v => { v = (v || "").trim(); if (/^".*"$/.test(v)) { try { return JSON.parse(v); } catch {} } return v.replace(/^'(.*)'$/, "$1"); };
+const pretty = v => { v = unquote(v).replace(/\.md$/, ""); return /^[a-z0-9]+(-[a-z0-9]+)+$/.test(v) ? v[0].toUpperCase() + v.slice(1).replace(/-/g, " ") : v; };
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+function matches(...fields) {
+  if (!state.q) return true;
+  const hay = fields.join(" ").toLowerCase();
+  return state.q.toLowerCase().split(/\s+/).every(w => hay.includes(w));
+}
 
-/* ---------- toast with undo ---------- */
-function toast(msg, { err = false, action = null } = {}) {
+function toast(msg, { err = false, undo = null } = {}) {
   const t = $("#toast");
   $("#toastMsg").textContent = msg;
-  $("#toastAct").replaceChildren(action ? el("button", { onclick: () => { t.classList.remove("show"); action.run(); } }, action.label) : "");
+  $("#toastAct").replaceChildren(undo ? el("button", { onclick: () => { t.classList.remove("show"); restore(undo); } }, "Undo") : "");
   t.className = "toast show" + (err ? " err" : "");
   clearTimeout(toast.t);
-  toast.t = setTimeout(() => t.classList.remove("show"), action ? 7000 : 2800);
+  toast.t = setTimeout(() => t.classList.remove("show"), undo ? 8000 : 3000);
 }
-async function undo(trashIds) {
-  try { for (const id of trashIds) await api("/api/trash/restore", { id }); toast("Restored"); }
+async function restore(ids) {
+  // Newest first, so several memories go back into their index in their original order.
+  try { for (const id of [...ids].reverse()) await api("/api/trash/restore", { id }); toast("Restored"); }
   catch (e) { toast(e.message, { err: true }); }
   load();
 }
-
-/* ---------- confirm / prompt dialog ---------- */
-function ask({ title, text, ok = "OK", danger = false, input = null }) {
+function ask({ title, text = "", ok = "OK", danger = false }) {
   return new Promise(resolve => {
     const d = $("#ask");
-    const inp = input ? el("input", { type: "text", value: input.value || "", placeholder: input.placeholder || "" }) : null;
-    const finish = v => { d.close(); resolve(v); };
-    const okBtn = el("button", { class: "btn " + (danger ? "danger solid" : "primary"), onclick: () => finish(inp ? inp.value : true) }, ok);
-    d.replaceChildren(
-      el("div", { class: "dh" }, el("div", { class: "tt" }, el("h3", {}, title))),
-      el("div", { class: "db" }, text ? el("div", { style: "margin-bottom:" + (inp ? "12px" : "0") }, text) : null,
-        inp ? el("div", { class: "field", style: "margin:0" }, inp, input.help ? el("div", { class: "help" }, input.help) : null) : null),
-      el("div", { class: "df" }, el("button", { class: "btn", onclick: () => finish(null) }, "Cancel"), okBtn));
-    d.onclose = () => resolve(null);
-    if (inp) inp.addEventListener("keydown", e => { if (e.key === "Enter") okBtn.click(); });
-    d.showModal();
-    (inp || okBtn).focus(); if (inp) inp.select();
+    const done = v => { d.onclose = null; d.close(); resolve(v); };
+    const okBtn = el("button", { class: "btn " + (danger ? "danger solid" : "primary"), onclick: () => done(true) }, ok);
+    d.replaceChildren(el("div", { class: "dh" }, el("h3", {}, title)),
+      text ? el("div", { class: "db" }, text) : null,
+      el("div", { class: "df" }, el("span", { class: "left" }), el("button", { class: "btn", onclick: () => done(false) }, "Cancel"), okBtn));
+    d.onclose = () => resolve(false);
+    d.showModal(); okBtn.focus();
   });
 }
 
 /* ---------- data ---------- */
 async function load() {
-  try { data = await api("/api/all");
-    if (data.warnings?.length) toast(data.warnings.join(" · "), {err:true});
-    const sessions = data.projects.flatMap(p => p.sessions);
-    data.hidden = sessions.filter(s => s.hidden);
-    for (const p of data.projects) p.sessions = p.sessions.filter(s => !s.hidden);
-    if (!data.hidden.length) state.showHidden = false; } catch (e) { toast(e.message, { err: true }); }
+  try {
+    data = await api("/api/all");
+    data.hidden = [];
+    for (const p of data.projects) {
+      for (const s of p.sessions) s.label = p.label;
+      data.hidden.push(...p.sessions.filter(s => s.hidden));
+      p.sessions = p.sessions.filter(s => !s.hidden);
+    }
+    if (!data.hidden.length) state.hidden = false;
+    if (data.warnings?.length) toast(data.warnings.join(" · "), { err: true });
+  } catch (e) { toast(e.message, { err: true }); }
   render();
 }
-const allSessions = () => data.projects.flatMap(p => p.sessions.map(s => ({ ...s, label: p.label })));
-const inProject = p => !state.project || p.label === state.project;
-const isOc = p => p.name.startsWith("opencode:");
-function matchQ(...fields) {
-  if (!state.q) return true;
-  const words = state.q.toLowerCase().split(/\s+/);
-  const hay = fields.join(" ").toLowerCase();
-  return words.every(w => hay.includes(w));
-}
-function sortSessions(list) {
-  const t = s => toDate(s.updated)?.getTime() || s.mtime * 1000 || 0;
-  const c = s => toDate(s.created)?.getTime() || 0;
-  const by = { recent: (a, b) => t(b) - t(a), created: (a, b) => c(b) - c(a), oldest: (a, b) => c(a) - c(b),
-               size: (a, b) => (b.size || 0) - (a.size || 0), prompts: (a, b) => (b.userMessages || 0) - (a.userMessages || 0) };
-  return list.sort(by[state.sort]);
-}
+const chats = () => data.projects.flatMap(p => p.sessions);
+const memCount = () => data.projects.reduce((a, p) => a + p.memories.length, 0) + (data.opencode?.rules?.exists ? 1 : 0);
 
 /* ---------- sidebar ---------- */
-function renderSidebar() {
-  const nConv = allSessions().length, nMem = data.projects.reduce((a, p) => a + p.memories.length, 0);
-  const nav = [["conv", "Conversations", nConv], ["mem", "Memories", nMem], ["storage", "Storage", 0], ["trash", "Trash", data.trash.length]];
-  $("#nav").replaceChildren(...nav.map(([k, name, n]) =>
-    el("button", { class: "navbtn" + (state.tab === k ? " on" : ""), onclick: () => { switchTab(k); } },
-      navIcon(k), name, el("span", { class: "n" }, n || ""))));
+function renderSide() {
+  const tabs = [["chats", "Chats", chats().length], ["mem", "Memories", memCount()], ["trash", "Trash", data.trash.length]];
+  $("#nav").replaceChildren(...tabs.map(([k, name, n]) =>
+    el("button", { class: "side-btn" + (state.tab === k ? " on" : ""), onclick: () => go(k) },
+      icon(k), el("span", { class: "nm" }, name), el("span", { class: "n" }, n || ""))));
 
-  const count = p => state.tab === "mem" ? p.memories.length
-    : p.sessions.filter(matchesSource).length;
-  const byLabel = new Map();
-  for (const p of data.projects) byLabel.set(p.label, (byLabel.get(p.label) || 0) + count(p));
-  const projs = [...byLabel].map(([label, n]) => ({ label, n })).filter(x => x.n || state.project === x.label)
-    .sort((a, b) => shortName(a.label).localeCompare(shortName(b.label)));
-  const total = projs.reduce((a, x) => a + x.n, 0);
-  const mk = (name, label, title, n) => el("button", { class: "projbtn" + (state.project === name ? " on" : ""), title,
-      onclick: () => { state.project = state.project === name ? null : name; state.showHidden = false; clearSelection(); render(); } },
-    el("span", { class: "nm" }, label), el("span", { class: "n" }, n));
-  $("#projects").replaceChildren(...(state.tab === "trash"
-    ? [el("div", { class: "hint", style: "margin:4px 10px" }, "Everything you delete lands in the trash first.")]
-    : [mk(null, "All projects", "Show everything", total), ...projs.map(({ label, n }) => mk(label, shortName(label), label, n))]));
-}
-
-/* ---------- topbar ---------- */
-function renderTopbar() {
-  const titles = { storage:"Storage", conv: "Conversations", mem: "Memories", trash: "Trash" };
-  $("#heading").replaceChildren(titles[state.tab], ...(state.project && ["mem","conv"].includes(state.tab) ? [el("small", { title: state.project }, "in " + state.project)] : []));
-  $("#q").placeholder = { conv: "Search titles and prompts…", mem: "Search memories…", trash: "Search trash…" }[state.tab];
-
-  $(".controls").style.display = state.tab === "storage" ? "none" : "";
-  $("#projects").style.display = state.tab === "storage" ? "none" : "";
-  $(".side-h").style.display = state.tab === "storage" ? "none" : "";
-  $("#age").style.display = state.tab === "conv" ? "" : "none";
-  const hidden = $("#hiddenChats");
-  hidden.style.display = state.tab === "conv" && data.hidden?.length ? "" : "none";
-  hidden.hidden = false;
-  hidden.textContent = state.showHidden ? "Back to chats" : "Hidden (" + (data.hidden?.length || 0) + ")";
-  hidden.onclick = () => { state.showHidden = !state.showHidden; clearSelection(); render(); };
-  const seg = $("#srcSeg");
-  seg.style.display = state.tab === "conv" ? "" : "none";
-  $("#sort").style.display = state.tab === "conv" ? "" : "none";
-  if (state.tab !== "conv") return;
-  const ss = allSessions().filter(s => !state.project || s.label === state.project);
-  const opts = [["all", "All", null, ss.length]];
-  for (const k of ["claude", "codex", "opencode", "antigravity"]) {
-    const count = ss.filter(s => provider(s) === k).length;
-    if (count || state.src === k) opts.push([k, k === "claude" ? "Claude Code" : SRC[k].name,
-      k === "claude" ? "var(--app)" : SRC[k].color, count]);
+  const showProjects = state.tab !== "trash" && !state.hidden;
+  $("#projH").style.visibility = $("#projects").style.visibility = showProjects ? "" : "hidden";
+  if (!showProjects) return;
+  const counts = new Map();
+  for (const p of data.projects) {
+    if (state.tab === "mem" && p.name.startsWith("opencode:")) continue;
+    const n = state.tab === "mem" ? p.memories.length : p.sessions.filter(s => state.ai === "all" || aiOf(s) === state.ai).length;
+    counts.set(p.label, (counts.get(p.label) || 0) + n);
   }
-  seg.replaceChildren(...opts.map(([k, name, color, c]) =>
-    el("button", { class: state.src === k ? "on" : "", onclick: () => { state.src = k; state.origin = ""; state.showHidden = false; clearSelection(); render(); } },
-      color ? el("span", { class: "dot", style: "background:" + color }) : null, name, el("span", { class: "n" }, c))));
-  if (state.src === "claude") {
-    const origin = el("select", { "aria-label": "Claude Code origin",
-      onchange: e => { state.origin = e.target.value; clearSelection(); render(); } },
-      el("option", {value:""}, "All origins"));
-    for (const k of ["terminal", "vscode", "app", "other"]) {
-      const count = ss.filter(s => srcKey(s.source) === k).length;
-      if (count || state.origin === k) origin.append(el("option", {value:k}, SRC[k].name + " (" + count + ")"));
-    }
-    origin.value = state.origin || "";
-    seg.append(origin);
+  const list = [...counts].filter(([l, n]) => n || l === state.project).sort((a, b) => folder(a[0]).localeCompare(folder(b[0])));
+  const btn = (label, name, n) => el("button", { class: "side-btn" + (state.project === label ? " on" : ""), title: label || "",
+      onclick: () => { state.project = label; clear(); render(); $("#main").scrollTop = 0; } },
+    icon(label ? "folder" : "all"), el("span", { class: "nm" }, name), el("span", { class: "n" }, n));
+  $("#projects").replaceChildren(btn(null, "All projects", list.reduce((a, [, n]) => a + n, 0)),
+    ...list.map(([l, n]) => btn(l, folder(l), n)));
+}
+
+function go(tab) {
+  state.tab = tab; state.hidden = false; renaming = null; clear();
+  $("#q").value = state.q = "";
+  render(); $("#main").scrollTop = 0;
+}
+
+/* ---------- header ---------- */
+function renderHeader() {
+  const title = { chats: state.hidden ? "Hidden chats" : "Chats", mem: "Memories", trash: "Trash" }[state.tab];
+  $("#heading").replaceChildren(title, state.project && state.tab !== "trash" && !state.hidden
+    ? el("small", { title: state.project }, "  ·  " + folder(state.project)) : "");
+  $("#q").placeholder = { chats: "Search chats", mem: "Search memories", trash: "Search trash" }[state.tab];
+  const filters = state.tab === "chats" && !state.hidden;
+  $("#filters").style.display = filters ? "" : "none";
+  if (!filters) return;
+  const pool = chats().filter(s => !state.project || s.label === state.project);
+  const chips = [["all", "All", null, pool.length]];
+  for (const [k, a] of Object.entries(AI)) {
+    const n = pool.filter(s => aiOf(s) === k).length;
+    if (n || state.ai === k) chips.push([k, a.name, a.color, n]);
   }
+  $("#chips").replaceChildren(...chips.map(([k, name, color, n]) =>
+    el("button", { class: "chip" + (state.ai === k ? " on" : ""), onclick: () => { state.ai = k; clear(); render(); } },
+      color && el("span", { class: "dot", style: "background:" + color }), name, el("span", { class: "n" }, n))));
 }
 
-/* ---------- conversations ---------- */
-function renderConversations(box) {
-  if (state.showHidden) {
-    box.append(el("h2", {}, "Hidden in this manager"));
-    for (const s of data.hidden) box.append(el("div", {class:"section"},
-      el("span", {}, SRC[s.source].name + " · " + s.title),
-      el("button", {class:"btn", onclick: () => changeVisibility(s)}, "Show")));
-    return;
+/* ---------- chats ---------- */
+const key = s => s.mem ? "mem:" + s.project + "/" + s.name : s.project + "/" + s.id;
+function clear() { selected.clear(); anchor = null; }
+
+function renderChats(box) {
+  if (state.hidden) return renderHidden(box);
+  const list = chats().filter(s => (!state.project || s.label === state.project) &&
+      (state.ai === "all" || aiOf(s) === state.ai) && matches(s.title, s.firstPrompt, s.label));
+  list.sort({ recent: (a, b) => when(b) - when(a), oldest: (a, b) => when(a) - when(b), size: (a, b) => (b.size || 0) - (a.size || 0) }[state.sort]);
+  shown = list.filter(canDelete);
+
+  if (!list.length) {
+    const filtered = state.q || state.project || state.ai !== "all";
+    box.append(el("div", { class: "empty" }, filtered ? "No chats match." : "No chats found.",
+      filtered && el("div", {}, el("button", { class: "btn", onclick: () => { state.ai = "all"; state.project = null; go("chats"); } }, "Show all chats"))));
+  } else {
+        box.append(listHead(plural(list.length, "chat")));
+    box.append(el("div", { class: "list" }, list.map(chatRow)));
   }
-  const list = sortSessions(allSessions().filter(s =>
-    (!state.project || s.label === state.project) &&
-    matchesSource(s) &&
-    (!state.days || (toDate(s.updated)?.getTime() || s.mtime*1000) < Date.now()-state.days*86400000) &&
-    matchQ(s.title, s.firstPrompt, s.label, s.id)));
-
-  if (!list.length) return box.append(emptyState(state.q ? "🔍" : "💬", state.q ? `Nothing matches “${state.q}”.` : "No conversations here."));
-
-  visible = list.filter(s => s.source !== "antigravity");
-  const select = el("input", {id:"selectVisible", type:"checkbox", onchange:e=>selectVisible(e.target.checked)});
-  box.append(el("div", {class:"section"},
-    visible.length ? el("label", {}, select, "Select all (" + visible.length + ")") : null,
-    el("div", {class:"line"}),
-    visible.length > 1 ? el("span", {class:"selection-tip"}, "Shift-click for a range · Ctrl-click for individual chats") : null,
-    el("span", {class:"n"}, plural(list.length,"chat"))));
-  box.append(el("div", {class:"list"}, list.map(convItem)));
+  if (data.hidden.length) box.append(el("div", { class: "more" },
+    plural(data.hidden.length, "hidden chat") + " · ", el("button", { class: "link", onclick: () => { state.hidden = true; clear(); render(); } }, "Show")));
 }
 
-const key = s => s.project + "/" + s.id;
+function listHead(count) {
+  const all = el("input", { type: "checkbox", id: "all", onchange: e => { clear(); if (e.target.checked) selectAll(); paintSelection(); } });
+  return el("div", { class: "list-head" },
+    shown.length ? el("label", {}, all, "Select all") : null,
+    el("span", { style: "margin-left:auto" }, count),
+    shown.length > 1 ? el("span", { class: "opt" }, "· Shift-click selects a range") : null);
+}
+function selectAll() { for (const s of shown) selected.set(key(s), s); }
+const pickBox = s => el("input", { type: "checkbox", class: "pick", "data-key": key(s), "aria-label": "Select", onclick: e => { e.stopPropagation(); toggle(s, e.shiftKey); } });
 
-function convItem(s) {
-  const k = key(s);
-  const cb = el("input", { type:"checkbox", class:"chat-check", "data-key":k,
-    "aria-label":"Select " + s.title, title:"Select · Shift-click for a range",
-    onclick:e=>{ e.stopPropagation(); toggleChat(s, e.shiftKey); } });
-  cb.checked = selected.has(k);
-
-  let titleEl;
-  if (renaming === k) {
-    titleEl = el("input", { class: "rename", value: s.customTitle || s.title, onclick: e => e.stopPropagation(),
-      onkeydown: e => { if (e.key === "Enter") commitRename(s, e.target.value); if (e.key === "Escape") { renaming = null; render(); } },
-      onblur: e => commitRename(s, e.target.value) });
-    setTimeout(() => { titleEl.focus(); titleEl.select(); });
-  } else titleEl = el("div", { class: "t", title: s.title }, s.title);
-
-  const meta = [
-    ["all","claude"].includes(state.src) ? el("span", { class: "pill src", style: "color:" + SRC[srcKey(s.source)].color },
-      el("span", { class: "dot", style: "background:currentColor" }), provider(s) === "claude" ? SRC[srcKey(s.source)].label : SRC[srcKey(s.source)].name) : null,
-    !state.project ? el("span", { title: s.label }, shortName(s.label)) : null,
-    el("span", { title: "Started " + fmtDate(s.created) + "\nLast active " + fmtDate(s.updated || s.mtime) }, ago(s.updated || s.mtime)),
-    el("span", {}, plural(s.userMessages ?? 0, "prompt")),
-    el("span", {}, fmtSize(s.size)),
-    s.detail ? el("span", {}, s.detail) : null,
-    s.model ? el("span", { title: "Model" }, s.model) : null,
-    s.active ? el("span", { class: "pill", style: "color:var(--ok)", title: "Written to in the last 2 minutes, probably still open" }, "● open") : null,
-    s.remote ? el("span", { class: "pill", style: "color:var(--muted)", title: "Was used via Remote Control" }, "remote") : null,
-  ].filter(Boolean);
-  const metaEls = meta.flatMap((m, i) => i ? [el("span", { class: "sep" }, "·"), m] : [m]);
-
-  return el("div", { class: "item" + (cb.checked ? " sel" : ""), tabindex: 0,
-      onclick:e=>{
-        if (renaming === k) return;
-        if (e.shiftKey || e.ctrlKey || e.metaKey) return toggleChat(s,e.shiftKey);
-        openConv(s);
-      },
-      onkeydown:e=>{
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter") openConv(s);
-        if (e.key === " ") { e.preventDefault(); toggleChat(s,e.shiftKey); }
-        if (e.key === "Delete" && !selected.size && s.source !== "antigravity") deleteSessions([s]);
-      } },
-    s.source === "antigravity" ? el("span", {style:"color:var(--muted)"}, "›") : cb,
-    el("div", { style: "min-width:0" }, titleEl, el("div", { class: "m" }, metaEls),
-      s.firstPrompt && s.firstPrompt !== s.title ? el("div", { class: "s" }, s.firstPrompt) : null),
-    el("div", { class: "acts" },
-      el("button", { class: "icon", title: "Rename", onclick: e => { e.stopPropagation(); renaming = k; render(); } }, navIcon("edit")),
-      s.localOnly && el("button", { class:"btn", onclick:e=>{e.stopPropagation(); changeVisibility(s);} }, "Hide"),
-      s.source !== "antigravity" &&
-      el("button", { class: "icon del", title: "Delete (moves to trash)", onclick: e => { e.stopPropagation(); deleteSessions([s]); } }, navIcon("trash"))));
+function chatRow(s) {
+  const k = key(s), a = AI[aiOf(s)];
+  const pick = canDelete(s) ? pickBox(s) : el("span");
+  const title = renaming === k
+    ? el("input", { class: "rename", value: s.customTitle || s.title, onclick: e => e.stopPropagation(),
+        onkeydown: e => { if (e.key === "Enter") rename(s, e.target.value); if (e.key === "Escape") { renaming = null; render(); } },
+        onblur: e => rename(s, e.target.value) })
+    : el("div", { class: "t", title: s.title }, s.title || "(untitled)");
+  if (renaming === k) setTimeout(() => { title.focus(); title.select(); });
+  const origin = aiOf(s) === "claude" && ORIGIN[s.source];
+  return el("div", { class: "item", tabindex: 0,
+      onclick: e => { if (renaming === k) return; if ((e.shiftKey || e.ctrlKey || e.metaKey) && canDelete(s)) return toggle(s, e.shiftKey); openChat(s); },
+      onkeydown: e => { if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter") openChat(s);
+        if (e.key === " " && canDelete(s)) { e.preventDefault(); toggle(s, e.shiftKey); } } },
+    pick,
+    el("div", { style: "min-width:0" }, title,
+      el("div", { class: "m" },
+        el("span", { class: "who" }, el("span", { class: "dot", style: "background:" + a.color }), a.name + (origin ? " · " + origin : "")),
+        !state.project && el("span", { title: s.label }, folder(s.label)),
+        s.size ? el("span", { class: "opt" }, size(s.size)) : null,
+        s.active ? el("span", { class: "open", title: "Used in the last 2 minutes, so it may still be open" }, "● open") : null)),
+    el("div", { class: "end" },
+      el("time", { title: "Last active " + fullDate(s.updated || s.mtime) }, ago(s.updated || s.mtime)),
+      el("div", { class: "acts" },
+        el("button", { class: "icon", title: "Rename", onclick: e => { e.stopPropagation(); renaming = k; render(); } }, icon("edit")),
+        canDelete(s)
+          ? el("button", { class: "icon del", title: "Delete", onclick: e => { e.stopPropagation(); remove([s]); } }, icon("trash"))
+          : el("button", { class: "icon", title: "Hide from this list", onclick: e => { e.stopPropagation(); setHidden(s, true); } }, icon("eye")))));
 }
 
-async function changeVisibility(s) {
-  try {
-    await api("/api/visibility", {project:s.project, id:s.id, hidden:!s.hidden});
-    state.project = null;
-    state.src = "all";
-    await load();
-    toast(s.hidden ? "Conversation visible" : "Hidden in this manager");
-  } catch(e) { toast(e.message, {err:true}); }
+function renderHidden(box) {
+  const list = data.hidden.filter(s => matches(s.title, s.firstPrompt));
+  box.append(el("div", { class: "list-head" }, el("button", { class: "link", onclick: () => { state.hidden = false; render(); } }, "← Back to chats")));
+  if (!list.length) return box.append(el("div", { class: "empty" }, "Nothing hidden matches."));
+  box.append(el("div", { class: "list" }, list.map(s => el("div", { class: "item plain", onclick: () => openChat(s) },
+    el("div", { style: "min-width:0" }, el("div", { class: "t" }, s.title), el("div", { class: "m" }, AI[aiOf(s)].name + " · " + folder(s.label))),
+    el("button", { class: "btn", onclick: e => { e.stopPropagation(); setHidden(s, false); } }, "Unhide")))));
 }
 
-async function commitRename(s, value) {
+function toggle(s, range) {
+  const k = key(s), end = shown.findIndex(r => key(r) === k), start = shown.findIndex(r => key(r) === anchor);
+  if (end < 0) return;
+  if (range && start >= 0) for (const r of shown.slice(Math.min(start, end), Math.max(start, end) + 1)) selected.set(key(r), r);
+  else if (selected.has(k)) selected.delete(k);
+  else selected.set(k, s);
+  anchor = k;
+  paintSelection();
+}
+function paintSelection() {
+  for (const cb of document.querySelectorAll(".pick")) {
+    cb.checked = selected.has(cb.dataset.key);
+    cb.closest(".item").classList.toggle("sel", cb.checked);
+  }
+  const all = $("#all");
+  if (all) { all.checked = shown.length > 0 && selected.size === shown.length; all.indeterminate = selected.size > 0 && !all.checked; }
+  const n = selected.size;
+  $("#bar").classList.toggle("show", n > 0 && state.tab !== "trash");
+  $("#barText").textContent = (state.tab === "mem" ? (n === 1 ? "1 memory" : n + " memories") : plural(n, "chat"))
+    + " selected · " + size([...selected.values()].reduce((a, s) => a + (s.size || 0), 0));
+}
+
+async function rename(s, value) {
   if (renaming !== key(s)) return;
-  renaming = null;
-  value = value.trim();
+  renaming = null; value = value.trim();
   if (!value || value === s.title) return render();
   try { await api("/api/rename-session", { project: s.project, id: s.id, title: value }); toast("Renamed"); }
   catch (e) { toast(e.message, { err: true }); }
   load();
 }
-
-async function deleteSessions(items) {
-  if (items.length > 1 && !await ask({title:"Move " + items.length + " chats to Trash?",
-      text:"You can restore these conversations from Trash.", ok:"Move to Trash", danger:true})) return;
-  items = items.map(s => ({ project: s.project, id: s.id }));
+async function setHidden(s, hidden) {
+  try { await api("/api/visibility", { project: s.project, id: s.id, hidden }); toast(hidden ? "Hidden. It's listed under “hidden chats” at the bottom." : "Back in your chats"); }
+  catch (e) { toast(e.message, { err: true }); }
+  load();
+}
+async function remove(list) {
+  if (list.length > 1 && !await ask({ title: `Delete ${list.length} chats?`, text: "They go to Trash, so you can still get them back.", ok: "Delete", danger: true })) return;
+  const items = list.map(s => ({ project: s.project, id: s.id }));
   try {
-    let r = await api("/api/delete-sessions", { items });
+    const r = await api("/api/delete-sessions", { items });
     let trash = r.trash || [];
-    if (r.active.length) {
-      const ok = await ask({ title: "Delete an open conversation?", danger: true, ok: "Delete anyway",
-        text: `${r.active.length === 1 ? "This conversation was" : r.active.length + " conversations were"} used in the last 2 minutes and may still be open. If you delete it, that session can't be resumed.` });
-      if (ok) { const r2 = await api("/api/delete-sessions", { items: items.filter(i => r.active.includes(i.id)), force: true }); trash = trash.concat(r2.trash || []); }
+    if (r.active?.length && await ask({ title: r.active.length === 1 ? "This chat may still be open" : `${r.active.length} chats may still be open`, danger: true, ok: "Delete anyway",
+        text: "It was used in the last 2 minutes. If it's still open in its app, that session can't be continued." })) {
+      const r2 = await api("/api/delete-sessions", { items: items.filter(i => r.active.includes(i.id)), force: true });
+      trash = trash.concat(r2.trash || []);
     }
-    for (const it of items) selected.delete(it.project + "/" + it.id);
-    if (trash.length) toast(trash.length === 1 ? "Conversation moved to trash" : `${trash.length} conversations moved to trash`,
-                            { action: { label: "Undo", run: () => undo(trash) } });
+    clear();
+    if (trash.length) toast(trash.length === 1 ? "Chat deleted" : `${trash.length} chats deleted`, { undo: trash });
   } catch (e) { toast(e.message, { err: true }); }
   load();
 }
 
-async function openConv(s) {
-  const d = $("#dlg");
-  const chat = el("div", { class: "chat hide-tools" }, el("div", { class: "empty" }, "Loading…"));
-  const toolsCb = el("input", { type: "checkbox", onchange: e => chat.classList.toggle("hide-tools", !e.target.checked) });
+async function openChat(s) {
+  const d = $("#dlg"), a = AI[aiOf(s)];
+  const chat = el("div", { class: "chat quiet" }, el("div", { class: "empty" }, "Loading…"));
+  const details = el("input", { type: "checkbox", onchange: e => chat.classList.toggle("quiet", !e.target.checked) });
+  d.onkeydown = d.oncancel = d.onclose = null;
   d.replaceChildren(
     el("div", { class: "dh" },
-      el("div", { class: "tt" }, el("h3", { title: s.title }, s.title),
-        el("div", { class: "sub" }, el("span", { style: "color:" + SRC[srcKey(s.source)].color }, "● " + SRC[srcKey(s.source)].name),
-          ` · ${s.label} · started ${fmtDate(s.created)} · ${plural(s.userMessages ?? 0, "prompt")} · ${fmtSize(s.size)}`)),
-      el("button", { class: "icon", title: "Close (Esc)", onclick: () => d.close() }, "✕")),
-    el("div", { class: "db", id: "chatScroll" }, chat),
+      el("div", { style: "min-width:0" }, el("h3", {}, s.title),
+        el("div", { class: "sub" }, [a.name, s.label, fullDate(s.created) && "started " + fullDate(s.created)].filter(Boolean).join(" · "))),
+      el("button", { class: "icon", title: "Close (Esc)", onclick: () => d.close() }, icon("x"))),
+    el("div", { class: "db" }, chat),
     el("div", { class: "df" },
-      s.localOnly ? el("span", {class:"left"}, s.source === "codex" ? "Delete moves this local Codex chat to Trash" : "Changes apply only in this manager") : el("label", { class: "left" }, toolsCb, "Show tool calls & system messages"),
-      el("button", { class: "btn", onclick: () => { d.close(); renaming = key(s); state.tab = "conv"; render(); } }, "✎ Rename"),
-      s.localOnly && el("button", {class:"btn", onclick:()=>{d.close(); changeVisibility(s);}}, "Hide"),
-      s.source !== "antigravity" && el("button", { class: "btn danger", onclick: () => { d.close(); deleteSessions([s]); } }, "🗑️ Delete")));
+      el("label", { class: "left" }, details, "Show tool calls"),
+      el("button", { class: "btn", onclick: () => { d.close(); renaming = key(s); state.hidden = false; render(); } }, "Rename"),
+      canDelete(s) ? el("button", { class: "btn danger", onclick: () => { d.close(); remove([s]); } }, "Delete")
+        : el("button", { class: "btn", onclick: () => { d.close(); setHidden(s, !s.hidden); } }, s.hidden ? "Unhide" : "Hide")));
   d.showModal();
   try {
     const { messages } = await api(`/api/conversation?project=${encodeURIComponent(s.project)}&id=${encodeURIComponent(s.id)}`);
-    chat.replaceChildren(...(messages.length ? messages.map(m =>
-      m.role === "tool" ? el("div", { class: "msg tool" }, "→ " + m.text)
+    chat.replaceChildren(...(messages.length ? messages.map(m => m.role === "tool"
+      ? el("div", { class: "msg tool" }, "→ " + m.text)
       : el("div", { class: `msg ${m.role}${m.noise ? " noise" : ""}` },
-          el("span", { class: "who" }, (m.role === "user" ? "You" : m.role === "artifact" ? "Saved document" : s.localOnly || s.source === "opencode" ? SRC[s.source].name : "Claude") + (m.ts ? " · " + fmtDate(m.ts) : "")), m.text))
+          el("span", { class: "who" }, (m.role === "user" ? "You" : m.role === "artifact" ? "Saved document" : a.name) + (m.ts ? " · " + fullDate(m.ts) : "")), m.text))
       : [el("div", { class: "empty" }, "No messages.")]));
   } catch (e) { chat.replaceChildren(el("div", { class: "empty" }, e.message)); }
 }
@@ -688,87 +543,70 @@ async function openConv(s) {
 /* ---------- memories ---------- */
 function renderMemories(box) {
   let any = false;
-  const projs = data.projects.filter(p => inProject(p) && !isOc(p) && !/^(codex|antigravity):/.test(p.name))
-    .sort((a, b) => shortName(a.label).localeCompare(shortName(b.label)));
-  const rules = data.opencode?.rules;
-  if (rules?.available && !state.project && matchQ("opencode agents.md rules instructions")) {
-    any = true;
-    box.append(el("div", { class: "section" },
-      el("h2", {}, el("span", { class: "dot", style: "background:var(--opencode)" }), "opencode · global rules"), el("div", { class: "line" })));
-    box.append(el("div", { class: "mem-grid" }, rules.exists
-      ? el("div", { class: "card", tabindex: 0, onclick: openOcRules, onkeydown: e => e.key === "Enter" && openOcRules() },
-          el("div", { class: "t" }, "📋 AGENTS.md", el("span", { class: "pill", style: "color:var(--opencode)" }, "opencode")),
-          el("div", { class: "d" }, "Instructions opencode reads at the start of every session, in every project."),
-          el("div", { class: "f" }, `AGENTS.md · edited ${ago(rules.mtime)}`))
-      : el("div", { class: "card add", tabindex: 0, onclick: openOcRules },
-          "+ Create opencode rules (AGENTS.md)")));
-  }
-  for (const p of projs) {
-    const mems = p.memories.filter(m => matchQ(m.name, m.meta.name, m.meta.description, p.label))
+  const groups = [];
+  const projects = data.projects.filter(p => !p.name.startsWith("opencode:") && (!state.project || p.label === state.project))
+    .filter(p => p.memories.length || state.project).sort((a, b) => folder(a.label).localeCompare(folder(b.label)));
+  for (const p of projects) {
+    const mems = p.memories.filter(m => matches(m.name, m.meta?.name, m.meta?.description))
       .sort((a, b) => (a.name === "MEMORY.md") - (b.name === "MEMORY.md") || b.mtime - a.mtime);
-    if (!mems.length && (state.q || !state.project)) continue;
+    if (!mems.length && state.q) continue;
     any = true;
-    box.append(el("div", { class: "section" },
-      el("h2", { title: p.label }, "📁 " + shortName(p.label), el("span", { class: "n" }, mems.length)), el("div", { class: "line" })));
-    box.append(el("div", { class: "mem-grid" },
-      mems.map(m => {
-        const isIndex = m.name === "MEMORY.md";
-        return el("div", { class: "card", tabindex: 0, onclick: () => openMemory(p, m.name), onkeydown: e => e.key === "Enter" && openMemory(p, m.name) },
-          el("div", { class: "t" }, isIndex ? "📋 Index (MEMORY.md)" : (m.meta.name || m.name),
-            m.meta.type ? el("span", { class: "pill type-" + m.meta.type }, m.meta.type) : null),
-          el("div", { class: "d" }, isIndex ? "The list of memories Claude loads at the start of every session in this project." : (m.meta.description || "No description")),
-          el("div", { class: "f" }, `${m.name} · edited ${ago(m.mtime)}`));
-      }),
-      state.q ? null : el("div", { class: "card add", tabindex: 0, onclick: () => newMemory(p) }, "+ New memory")));
+    groups.push(el("div", { class: "group" }, el("span", { class: "dot", style: "background:var(--claude)" }),
+      el("h2", { title: p.label }, "Claude Code · " + folder(p.label)), el("span", { class: "n" }, mems.length),
+      el("button", { class: "btn ghost", onclick: () => newMemory(p) }, "+ New")));
+    if (mems.length) groups.push(el("div", { class: "list" }, mems.map(m => {
+      const index = m.name === "MEMORY.md";
+      const item = { mem: true, project: p.name, name: m.name, size: m.size, title: pretty(m.meta?.name || m.name) };
+      if (!index) shown.push(item);   // the index is kept in step automatically, so it isn't picked for deleting
+      return memRow(index ? null : item, index ? "Index (MEMORY.md)" : item.title,
+        index ? "The list Claude reads first. It updates itself when you delete memories here." : unquote(m.meta?.description),
+        ago(m.mtime), () => openMemory(p, m.name));
+    })));
   }
-  if (!any) box.append(emptyState("🧠", state.q ? `No memories match “${state.q}”.` : "No memories yet."));
-  else box.append(el("p", { class: "hint" }, "Deleting a memory also removes its line from the project's MEMORY.md index. Undo / Restore puts it back."));
+  const rules = data.opencode?.rules;
+  if (rules?.available && !state.project && matches("opencode agents.md rules")) {
+    any = true;
+    const item = { mem: true, rules: true, project: "opencode", name: "AGENTS.md", size: rules.size, title: "OpenCode rules" };
+    if (rules.exists) shown.push(item);
+    groups.push(el("div", { class: "group" }, el("span", { class: "dot", style: "background:var(--opencode)" }), el("h2", {}, "OpenCode · all projects")));
+    groups.push(el("div", { class: "list" }, memRow(rules.exists ? item : null, rules.exists ? "Rules (AGENTS.md)" : "+ Write rules for OpenCode",
+      "Instructions OpenCode follows in every session.", rules.mtime ? ago(rules.mtime) : "", openRules)));
+  }
+  if (!any) return box.append(el("div", { class: "empty" }, state.q ? "No memories match." : "No memories yet."));
+  if (shown.length) box.append(listHead(shown.length === 1 ? "1 memory" : shown.length + " memories"));
+  box.append(...groups);
 }
-
-async function openOcRules() {
-  let content = "";
-  try { content = (await api("/api/oc-rules")).content; } catch (e) { return toast(e.message, { err: true }); }
-  const isNew = !data.opencode.rules.exists;
-  if (isNew) content = "# Rules for opencode\n\nWrite instructions here that opencode should follow in every session.\n";
-  let saved = isNew ? null : content;
-  const d = $("#dlg");
-  const ta = el("textarea", { class: "raw", spellcheck: "true" }); ta.value = content;
-  const dirtyEl = el("span", {});
-  const isDirty = () => ta.value !== saved;
-  const refresh = () => dirtyEl.replaceChildren(isDirty() ? el("span", { class: "dirty" }, isNew && saved === null ? "● Not created yet" : "● Unsaved changes") : "No unsaved changes");
-  ta.addEventListener("input", refresh);
-  const save = async () => {
-    try { await api("/api/save-oc-rules", { content: ta.value }); saved = ta.value; refresh(); toast("Saved"); load(); }
-    catch (e) { toast(e.message, { err: true }); } };
-  const guardedClose = async () => {
-    if (!isDirty() || await ask({ title: "Discard changes?", text: "You have unsaved changes to AGENTS.md.", ok: "Discard", danger: true })) d.close(); };
-  d.replaceChildren(
-    el("div", { class: "dh" },
-      el("div", { class: "tt" }, el("h3", {}, "opencode global rules"), el("div", { class: "sub" }, data.opencode.rules.path)),
-      el("button", { class: "icon", title: "Close (Esc)", onclick: guardedClose }, "✕")),
-    el("div", { class: "db" },
-      el("p", { class: "hint", style: "margin:0 0 10px" }, "Plain Markdown. opencode adds this to every session, like CLAUDE.md does for Claude Code."), ta),
-    el("div", { class: "df" }, el("div", { class: "left" }, dirtyEl),
-      isNew ? null : el("button", { class: "btn danger", onclick: async () => {
-        d.close();
-        try { const r = await api("/api/delete-oc-rules", {});
-              toast("AGENTS.md moved to trash", { action: { label: "Undo", run: () => undo(r.trash) } }); }
-        catch (e) { toast(e.message, { err: true }); }
-        load(); } }, "🗑️ Delete"),
-      el("button", { class: "btn primary", onclick: save, title: "Ctrl+S" }, isNew ? "Create" : "Save")));
-  d.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } };
-  d.oncancel = e => { if (isDirty()) { e.preventDefault(); guardedClose(); } };
-  d.onclose = () => { d.onkeydown = d.oncancel = d.onclose = null; };
-  refresh();
-  d.showModal(); ta.focus();
+/* A memory row works like a chat row: click opens it, the box or Shift/Ctrl-click selects it. */
+function memRow(item, title, desc, time, open) {
+  return el("div", { class: "item", tabindex: 0,
+      onclick: e => { if (item && (e.shiftKey || e.ctrlKey || e.metaKey)) return toggle(item, e.shiftKey); open(); },
+      onkeydown: e => { if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter") open();
+        if (e.key === " " && item) { e.preventDefault(); toggle(item, e.shiftKey); } } },
+    item ? pickBox(item) : el("span"),
+    el("div", { style: "min-width:0" }, el("div", { class: "t" }, title), el("div", { class: "desc" }, desc)),
+    el("div", { class: "end" }, el("time", {}, time),
+      item ? el("div", { class: "acts" }, el("button", { class: "icon del", title: "Delete", onclick: e => { e.stopPropagation(); removeMemories([item]); } }, icon("trash"))) : null));
 }
+async function removeMemories(list) {
+  const what = list.length === 1 ? "memory" : "memories";
+  if (list.length > 1 && !await ask({ title: `Delete ${list.length} ${what}?`, text: "They go to Trash, so you can still get them back.", ok: "Delete", danger: true })) return;
+  try {
+    const r = await api("/api/delete-memories", { items: list.map(m => ({ project: m.project, name: m.name, rules: !!m.rules })) });
+    clear();
+    toast(r.error || (list.length === 1 ? "Memory deleted" : `${r.trash.length} memories deleted`), { err: !!r.error, undo: r.trash });
+  } catch (e) { toast(e.message, { err: true }); }
+  load();
+}
+const removeSelected = () => (state.tab === "mem" ? removeMemories : remove)([...selected.values()]);
 
-const TYPES = ["user", "feedback", "project", "reference"];
+/* Memory files start with a small header (name, description, type). The simple view edits only those
+   and keeps every other header line exactly as it was. */
 function parseMemory(txt) {
   const m = txt.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/);
   if (!m) return null;
   const unq = v => { v = v.trim(); if (/^".*"$/.test(v)) { try { return JSON.parse(v); } catch {} } if (/^'.*'$/.test(v)) return v.slice(1, -1).replace(/''/g, "'"); return v; };
-  const out = { name: "", description: "", type: "", body: m[2].replace(/^\n/, ""), head: m[1] };
+  const out = { name: "", description: "", type: "", body: m[2].replace(/^\n+/, ""), lead: m[2].match(/^\n*/)[0], head: m[1] };
   for (const line of m[1].split(/\r?\n/)) {
     let r;
     if ((r = line.match(/^name:\s*(.*)$/))) out.name = unq(r[1]);
@@ -777,25 +615,83 @@ function parseMemory(txt) {
   }
   return out;
 }
-// Rewrites only name / description / type in the existing front matter; every other field is kept as-is.
 function buildMemory(f, head = "name: \ndescription: \nmetadata:\n  type: ") {
   const q = v => { v = v.trim().replace(/\s*\n\s*/g, " "); return /^[\w][^:#"'{}\[\]]*$/.test(v) && !/:\s/.test(v) ? v : JSON.stringify(v); };
   const lines = head.split(/\r?\n/);
-  const set = (re, text, fallbackAt) => {
+  const set = (re, text, nested) => {
     const i = lines.findIndex(l => re.test(l));
     if (i >= 0) lines[i] = lines[i].match(/^\s*/)[0] + text;
-    else if (fallbackAt === "metadata") {
-      const mi = lines.findIndex(l => /^metadata:\s*$/.test(l));
-      mi >= 0 ? lines.splice(mi + 1, 0, "  " + text) : lines.push("metadata:", "  " + text);
-    } else lines.unshift(text);
+    else if (nested) { const mi = lines.findIndex(l => /^metadata:\s*$/.test(l)); mi >= 0 ? lines.splice(mi + 1, 0, "  " + text) : lines.push("metadata:", "  " + text); }
+    else lines.unshift(text);
   };
-  set(/^\s*type:/, "type: " + f.type, "metadata");
-  const wasQuoted = re => lines.some(l => re.test(l) && /:\s*"/.test(l));
-  const qq = (re, v) => wasQuoted(re) ? JSON.stringify(v.trim().replace(/\s*\n\s*/g, " ")) : q(v);
-  set(/^description:/, "description: " + qq(/^description:/, f.description));
-  set(/^name:/, "name: " + qq(/^name:/, f.name));
+  const quoted = re => lines.some(l => re.test(l) && /:\s*"/.test(l));
+  const qq = (re, v) => quoted(re) ? JSON.stringify(v.trim().replace(/\s*\n\s*/g, " ")) : q(v);
+  const before = parseMemory(`---\n${head}\n---\n`) || {};
+  const has = re => lines.some(l => re.test(l));
+  // Lines whose value didn't change are left exactly as written.
+  if (!has(/^\s*type:/) || (f.type || "user") !== before.type) set(/^\s*type:/, "type: " + (f.type || "user"), true);
+  if (!has(/^description:/) || f.description !== before.description) set(/^description:/, "description: " + qq(/^description:/, f.description));
+  if (!has(/^name:/) || f.name !== before.name) set(/^name:/, "name: " + qq(/^name:/, f.name));
   if (!/^name:/.test(lines[0])) { const i = lines.findIndex(l => /^name:/.test(l)); lines.unshift(lines.splice(i, 1)[0]); }
-  return `---\n${lines.join("\n")}\n---\n\n${f.body.replace(/^\n+/, "")}`;
+  return `---\n${lines.join("\n")}\n---\n${f.lead ?? "\n"}${f.body.replace(/^\n+/, "")}`;
+}
+
+/* One editor for memories, the memory index and OpenCode's rules. */
+function editor({ title, sub, content, isNew, form, save, del }) {
+  const d = $("#dlg");
+  let parsed = form ? parseMemory(content) : null, mode = parsed ? "form" : "raw";
+  const f = {
+    name: el("input", { type: "text", placeholder: "Short title" }),
+    description: el("input", { type: "text", placeholder: "e.g. when working on the backend" }),
+    body: el("textarea", { spellcheck: "true", placeholder: "Write the memory here…" }),
+  };
+  const raw = el("textarea", { class: "raw", spellcheck: "false" });
+  const fill = txt => { raw.value = txt; const p = parseMemory(txt); if (p) { parsed = p; f.name.value = p.name; f.description.value = p.description; f.body.value = p.body; } return p; };
+  const current = () => mode === "form" ? buildMemory({ ...parsed, name: f.name.value, description: f.description.value, body: f.body.value }, parsed.head) : raw.value;
+  fill(content);
+  let saved = isNew ? null : current();
+  const status = el("span");
+  const dirty = () => current() !== saved;
+  const refresh = () => status.replaceChildren(dirty() ? el("span", { class: "dirty" }, isNew ? "Not saved yet" : "● Unsaved changes") : "Saved");
+  const body = el("div", { class: "db" });
+  const toggle = el("button", { class: "link", onclick: () => {
+    if (mode === "form") { raw.value = current(); mode = "raw"; }
+    else if (fill(raw.value)) mode = "form";
+    else return toast("This file has no header, so it can only be edited as text.", { err: true });
+    draw();
+  } });
+  function draw() {
+    toggle.textContent = mode === "form" ? "Edit as plain text" : "Back to simple view";
+    toggle.style.display = form && (mode === "form" || parseMemory(raw.value)) ? "" : "none";
+    body.replaceChildren(...(mode === "form"
+      ? [el("div", { class: "field" }, el("label", {}, "Title"), f.name),
+         el("div", { class: "field" }, el("label", {}, "Use it when"), f.description),
+         el("div", { class: "field" }, el("label", {}, "Memory"), f.body)]
+      : [raw]));
+    refresh();
+  }
+  for (const x of [...Object.values(f), raw]) x.addEventListener("input", refresh);
+  const doSave = async () => {
+    if (mode === "form" && !f.name.value.trim()) return toast("Give it a title first", { err: true });
+    try { await save(current()); saved = current(); isNew = false; refresh(); toast("Saved"); load(); }
+    catch (e) { toast(e.message, { err: true }); }
+  };
+  const close = async () => { if (!dirty() || await ask({ title: "Discard your changes?", ok: "Discard", danger: true })) d.close(); };
+  d.replaceChildren(
+    el("div", { class: "dh" }, el("div", { style: "min-width:0" }, el("h3", {}, title), el("div", { class: "sub" }, sub)),
+      el("button", { class: "icon", title: "Close (Esc)", onclick: close }, icon("x"))),
+    body,
+    el("div", { class: "df" }, el("span", { class: "left" }, status, toggle),
+      !isNew && del && el("button", { class: "btn danger", onclick: async () => {
+        d.close();
+        try { const r = await del(); toast("Deleted", { undo: r.trash }); } catch (e) { toast(e.message, { err: true }); }
+        load(); } }, "Delete"),
+      el("button", { class: "btn primary", onclick: doSave, title: "Ctrl+S" }, "Save")));
+  d.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); doSave(); } };
+  d.oncancel = e => { if (dirty()) { e.preventDefault(); close(); } };
+  d.onclose = () => { d.onkeydown = d.oncancel = d.onclose = null; };
+  draw(); d.showModal();
+  (mode === "form" ? (isNew ? f.name : f.body) : raw).focus();
 }
 
 async function openMemory(p, name, isNew = false, initial = "") {
@@ -804,233 +700,123 @@ async function openMemory(p, name, isNew = false, initial = "") {
     try { content = (await api(`/api/memory?project=${encodeURIComponent(p.name)}&name=${encodeURIComponent(name)}`)).content; }
     catch (e) { return toast(e.message, { err: true }); }
   }
-  const d = $("#dlg");
-  const isIndex = name === "MEMORY.md";
-  let parsed = isIndex ? null : parseMemory(content);
-  let mode = parsed ? "form" : "raw";
-  let saved = content;
-  const dirtyEl = el("span", {});
-
-  const f = {
-    name: el("input", { type: "text", placeholder: "Short title" }),
-    description: el("input", { type: "text", placeholder: "One line: when should Claude recall this?" }),
-    type: el("select", {}, TYPES.map(t => el("option", { value: t }, t))),
-    body: el("textarea", { spellcheck: "true", placeholder: "The memory itself…" }),
-  };
-  const raw = el("textarea", { class: "raw", spellcheck: "false" });
-  let head;
-  const current = () => mode === "form"
-    ? buildMemory({ name: f.name.value, description: f.description.value, type: f.type.value, body: f.body.value }, head) : raw.value;
-  const fill = txt => {
-    raw.value = txt;
-    const pm = parseMemory(txt);
-    if (pm) { head = pm.head; f.name.value = pm.name; f.description.value = pm.description; f.type.value = TYPES.includes(pm.type) ? pm.type : "user"; f.body.value = pm.body; }
-    return pm;
-  };
-  fill(content);
-  if (mode === "form") saved = current(); // normalised form of the file, so just opening it isn't "unsaved"
-  const isDirty = () => current() !== saved;
-  const refreshDirty = () => dirtyEl.replaceChildren(isDirty() ? el("span", { class: "dirty" }, "● Unsaved changes") : (isNew ? "" : "No unsaved changes"));
-
-  const body = el("div", { class: "db" });
-  const toggle = el("button", { class: "btn", onclick: () => {
-    if (mode === "form") { raw.value = current(); mode = "raw"; }
-    else { if (!fill(raw.value)) return toast("The file needs a --- front matter block to be edited as a form.", { err: true }); mode = "form"; }
-    draw(); } });
-  function draw() {
-    toggle.textContent = mode === "form" ? "Edit raw file" : "Edit as form";
-    toggle.style.display = isIndex || (mode === "raw" && !parseMemory(raw.value)) ? "none" : "";
-    body.replaceChildren(...(mode === "form" ? [
-      el("div", { class: "row2" },
-        el("div", { class: "field" }, el("label", {}, "Name"), f.name),
-        el("div", { class: "field" }, el("label", {}, "Type"), f.type)),
-      el("div", { class: "field" }, el("label", {}, "Description"), f.description,
-        el("div", { class: "help" }, "Claude reads this line to decide whether the memory is relevant.")),
-      el("div", { class: "field" }, el("label", {}, "Memory"), f.body),
-    ] : [
-      isIndex ? el("p", { class: "hint", style: "margin:0 0 10px" }, "One line per memory, like: - [Title](file.md) — short hook") : null,
-      raw]).filter(Boolean));
-    refreshDirty();
-  }
-  for (const x of [...Object.values(f), raw]) x.addEventListener("input", refreshDirty);
-
-  async function save() {
-    if (mode === "form" && !f.name.value.trim()) return toast("Give the memory a name", { err: true });
-    try {
-      await api("/api/save-memory", { project: p.name, name, content: current(), create: isNew });
-      saved = current(); isNew = false; refreshDirty(); toast("Saved"); load();
-    } catch (e) { toast(e.message, { err: true }); }
-  }
-
-  d.replaceChildren(
-    el("div", { class: "dh" },
-      el("div", { class: "tt" }, el("h3", {}, isNew ? "New memory" : isIndex ? "Memory index" : (parsed?.name || name)),
-        el("div", { class: "sub" }, `📁 ${shortName(p.label)} · ${name}`)),
-      el("button", { class: "icon", title: "Close (Esc)", onclick: () => guardedClose() }, "✕")),
-    body,
-    el("div", { class: "df" },
-      el("div", { class: "left" }, dirtyEl),
-      toggle,
-      isNew ? null : el("button", { class: "btn danger", onclick: async () => {
-        d.close();
-        try { const r = await api("/api/delete-memory", { project: p.name, name });
-              toast("Memory moved to trash", { action: { label: "Undo", run: () => undo(r.trash) } }); }
-        catch (e) { toast(e.message, { err: true }); }
-        load(); } }, "🗑️ Delete"),
-      el("button", { class: "btn primary", onclick: save, title: "Ctrl+S" }, "Save")));
-  d.onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } };
-  async function guardedClose() {
-    if (!isDirty() || await ask({ title: "Discard changes?", text: "You have unsaved changes to this memory.", ok: "Discard", danger: true })) d.close();
-  }
-  d.oncancel = e => { if (isDirty()) { e.preventDefault(); guardedClose(); } };
-  d.onclose = () => { d.onkeydown = d.oncancel = d.onclose = null; };
-  draw();
-  d.showModal();
-  (mode === "form" ? (isNew ? f.description : f.body) : raw).focus();
+  const index = name === "MEMORY.md";
+  editor({ title: isNew ? "New memory" : index ? "Memory index" : pretty(parseMemory(content)?.name || name), sub: "Claude Code · " + folder(p.label),
+    content, isNew, form: !index,
+    save: text => api("/api/save-memory", { project: p.name, name, content: text, create: isNew }),
+    del: () => api("/api/delete-memory", { project: p.name, name }) });
 }
-
-async function newMemory(p) {
-  const title = await ask({ title: "New memory", ok: "Create", text: `In 📁 ${shortName(p.label)}`,
-    input: { placeholder: "e.g. Prefers short answers", help: "A short title. You'll write the details next." } });
-  if (!title || !title.trim()) return;
-  const slug = title.trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "memory";
-  if (p.memories.some(m => m.name === slug + ".md")) return toast("A memory with that name already exists", { err: true });
-  openMemory(p, slug + ".md", true, buildMemory({ name: slug, description: title.trim(), type: "user", body: "" }));
+function newMemory(p) {
+  openMemory(p, "memory-" + Date.now().toString(36) + ".md", true, buildMemory({ name: "", description: "", type: "user", body: "" }));
+}
+async function openRules() {
+  let content = "";
+  try { content = (await api("/api/oc-rules")).content; } catch (e) { return toast(e.message, { err: true }); }
+  editor({ title: "OpenCode rules", sub: data.opencode.rules.path, content: content || "# Rules for OpenCode\n\n",
+    isNew: !data.opencode.rules.exists, form: false,
+    save: text => api("/api/save-oc-rules", { content: text }), del: () => api("/api/delete-oc-rules", {}) });
 }
 
 /* ---------- trash ---------- */
 function renderTrash(box) {
-  const items = data.trash.filter(t => matchQ(t.label, t.project));
-  if (!data.trash.length) return box.append(emptyState("✨", "Trash is empty."));
-  box.append(el("div", { class: "section" },
-    el("h2", {}, "Deleted items", el("span", { class: "n" }, items.length)), el("div", { class: "line" }),
-    el("button", { class: "btn danger", onclick: async () => {
-      if (!await ask({ title: "Empty the trash?", text: `This permanently deletes ${plural(data.trash.length, "item")}. This can't be undone.`, ok: "Delete forever", danger: true })) return;
-      await api("/api/trash/purge", {}); toast("Trash emptied"); load(); } }, "Empty trash")));
-  box.append(el("div", { class: "list" }, items.map(t => {
-    const proj = data.projects.find(p => p.name === t.project);
-    return el("div", { class: "item", style: "grid-template-columns:26px 1fr auto; cursor:default" },
-      el("span", { style: "font-size:17px" }, t.kind === "memory" ? "🧠" : "💬"),
-      el("div", { style: "min-width:0" }, el("div", { class: "t" }, t.label),
-        el("div", { class: "m" }, `${t.kind === "memory" ? "Memory" : "Conversation"}${t.opencode || t.project === "opencode-global" ? " (opencode)" : ""} · 📁 ${t.codex ? "Codex" : t.project === "opencode-global" ? "global" : shortName(proj ? proj.label : t.project)} · deleted ${ago(t.deleted)}`)),
-      el("div", { style: "display:flex; gap:6px" },
-        el("button", { class: "btn", onclick: async () => { try { await api("/api/trash/restore", { id: t.id }); toast("Restored"); } catch (e) { toast(e.message, { err: true }); } load(); } }, "↩ Restore"),
-        el("button", { class: "icon del", title: "Delete forever", onclick: async () => {
-          if (!await ask({ title: "Delete forever?", text: `“${t.label}” will be permanently deleted.`, ok: "Delete forever", danger: true })) return;
-          await api("/api/trash/purge", { id: t.id }); load(); } }, "✕")));
+  if (!data.trash.length) return box.append(el("div", { class: "empty" }, "Trash is empty."));
+  const list = data.trash.filter(t => matches(t.label, t.project));
+  box.append(el("div", { class: "list-head" }, el("span", {}, "Deleted things wait here until you empty the trash."),
+    el("button", { class: "btn danger", style: "margin-left:auto", onclick: async () => {
+      if (!await ask({ title: "Empty the trash?", text: `${plural(data.trash.length, "item")} will be gone for good.`, ok: "Empty trash", danger: true })) return;
+      try { await api("/api/trash/purge", {}); toast("Trash emptied"); } catch (e) { toast(e.message, { err: true }); }
+      load(); } }, "Empty trash")));
+  if (!list.length) return box.append(el("div", { class: "empty" }, "Nothing in the trash matches."));
+  box.append(el("div", { class: "list" }, list.map(t => {
+    const p = data.projects.find(p => p.name === t.project);
+    const where = t.codex || t.project?.startsWith("codex:") ? "Codex"
+      : t.opencode || t.project?.startsWith("opencode") ? "OpenCode" : p ? folder(p.label) : "Claude Code";
+    return el("div", { class: "item plain", style: "cursor:default" },
+      el("div", { style: "min-width:0" }, el("div", { class: "t" }, t.kind === "memory" ? pretty(t.label) : t.label),
+        el("div", { class: "m" }, (t.kind === "memory" ? "Memory" : "Chat") + " · " + where + " · deleted " + ago(t.deleted))),
+      el("div", { class: "end" },
+        el("button", { class: "btn", onclick: () => restore([t.id]) }, "Restore"),
+        el("button", { class: "icon del", title: "Delete for good", onclick: async () => {
+          if (!await ask({ title: "Delete for good?", text: `“${t.label}” can't be brought back after this.`, ok: "Delete", danger: true })) return;
+          try { await api("/api/trash/purge", { id: t.id }); } catch (e) { toast(e.message, { err: true }); }
+          load(); } }, icon("x"))));
   })));
 }
 
-const emptyState = (ico, msg) => el("div", { class: "empty" }, el("div", { class: "big" }, ico), msg);
-
-const updateButton = $("#update");
+/* ---------- footer: updates ---------- */
+function renderFoot() {
+  const btn = el("button", { class: "btn", onclick: () => checkUpdate(true) }, "Check for updates");
+  $("#foot").replaceChildren(btn);
+  checkUpdate.btn = btn;
+}
 async function checkUpdate(manual) {
-  if (updateButton.disabled) return;
-  updateButton.disabled = true;
-  if (manual) updateButton.textContent = "Checking…";
+  const btn = checkUpdate.btn;
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  if (manual) btn.textContent = "Checking…";
   try {
     const info = await api("/api/update");
-    updateButton.title = "Installed " + info.current + " · GitHub " + info.latest;
-    updateButton.textContent = info.available ? "Update to " + info.latest : "↓ Check for updates";
-    updateButton.classList.toggle("primary", info.available);
+    btn.title = "Installed " + info.current;
+    btn.textContent = info.available ? "Update to " + info.latest : "Check for updates";
+    btn.classList.toggle("primary", !!info.available);
+    if (!info.available) { if (manual) toast("You have the latest version (" + info.current + ")."); return; }
     if (!manual) return;
-    if (!info.available) return toast(info.current + " installed. No newer release available.");
-    if (!await ask({title: "Update to " + info.latest + "?", ok:"Install update",
-      text: "Download from GitHub and replace " + info.current + ". Your data stays in place. Reopen the app to use the update."})) return;
-    updateButton.textContent = "Installing…";
+    if (!await ask({ title: "Update to " + info.latest + "?", ok: "Update", text: "Your chats and memories aren't touched. Reopen the app afterwards." })) return;
+    btn.textContent = "Updating…";
     await api("/api/update", info);
-    updateButton.textContent = "Reopen to finish";
-    updateButton.dataset.installed = "yes";
-    toast("Update installed. Close and reopen Agent Chat Manager.");
+    btn.textContent = "Reopen to finish"; btn.dataset.done = "1";
+    toast("Updated. Close and reopen Agent Chat Manager.");
   } catch (e) {
-    updateButton.textContent = "↓ Check for updates";
-    updateButton.title = e.message;
-    if (manual) toast(e.message, {err:true});
-  } finally { updateButton.disabled = !!updateButton.dataset.installed; }
+    btn.textContent = "Check for updates";
+    if (manual) toast(e.message, { err: true });
+  } finally { btn.disabled = !!btn.dataset.done; }
 }
-updateButton.onclick = () => checkUpdate(true);
-if (rustPreview) {
-  updateButton.remove();
-  const badge = el("span", {class:"pill",style:"background:var(--accent-soft);color:var(--accent);padding:5px 10px"}, "Rust preview · Changes reset on close");
-  $("#heading").parentElement.append(badge);
-} else checkUpdate(false);
-
-function renderStorage(box) {
-  const totals = new Map();
-  const add = (name, bytes) => totals.set(name, (totals.get(name) || 0) + (bytes || 0));
-  for (const s of [...allSessions(), ...(data.hidden || [])]) {
-    const p = provider(s);
-    add(p === "claude" ? "Claude Code" : SRC[p].name, s.size);
-  }
-  for (const p of data.projects) for (const m of p.memories) add("Memories and rules", m.size);
-  add("Memories and rules", data.opencode?.rules?.size);
-  const total = [...totals.values()].reduce((a,b) => a+b, 0);
-  box.append(el("h2", {}, fmtSize(total) + " tracked"),
-    el("p", {class:"hint"}, "Estimated chat and memory sizes, including hidden chats. Excludes Trash, caches and database overhead."));
-  for (const [name, size] of [...totals].sort((a,b) => b[1]-a[1])) {
-    box.append(el("div", {class:"section"}, el("strong", {}, name),
-      el("progress", {value:size, max:total || 1, style:"flex:1;accent-color:var(--accent)"}), fmtSize(size)));
-  }
-}
-
 
 /* ---------- render ---------- */
 function render() {
-  visible = [];
-  renderSidebar();
-  renderTopbar();
+  shown = [];
+  renderSide();
+  renderHeader();
   const box = $("#content"); box.replaceChildren();
-  ({ storage: renderStorage, conv: renderConversations, mem: renderMemories, trash: renderTrash })[state.tab](box);
-  if (anchor && !visible.some(s=>key(s)===anchor)) anchor = null;
-  const keys = new Set(visible.map(key));
+  ({ chats: renderChats, mem: renderMemories, trash: renderTrash })[state.tab](box);
+  const keys = new Set(shown.map(key));
   for (const k of selected.keys()) if (!keys.has(k)) selected.delete(k);
-  syncSelection();
+  if (anchor && !keys.has(anchor)) anchor = null;
+  paintSelection();
 }
 
-$("#age").onchange = e => { state.days = Number(e.target.value); clearSelection(); render(); };
-$("#q").addEventListener("input", e => { clearSelection(); state.q = e.target.value.trim(); render(); });
-$("#q").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = ""; state.q = ""; render(); e.target.blur(); } });
-$("#sort").addEventListener("change", e => { state.sort = e.target.value; anchor = null; render(); });
-$("#reload").onclick = async () => {
-  if (rustPreview) {
-    if (!await ask({title:"Reload from disk?",text:"All temporary edits and preview trash will be cleared.",ok:"Reload"})) return;
-    try { await api("/api/reset", {}); } catch(e) { return toast(e.message,{err:true}); }
-    clearSelection();
-  }
-  await load();
-};
-$("#bulkNone").onclick = () => { clearSelection(); render(); };
-$("#bulkDel").onclick = () => deleteSessions([...selected.values()]);
-$("#quit").onclick = async () => {
-  await api("/api/quit", {}).catch(() => {});
-  document.body.style.display = "block";
-  document.body.replaceChildren(el("div", { class: "empty", style: "padding-top:30vh" }, el("div", { class: "big" }, "👋"), "Stopped. You can close this tab."));
-};
+$("#q").addEventListener("input", e => { state.q = e.target.value.trim(); clear(); render(); });
+$("#q").addEventListener("keydown", e => { if (e.key === "Escape") { e.target.value = state.q = ""; render(); e.target.blur(); } });
+$("#sort").onchange = e => { state.sort = e.target.value; anchor = null; render(); };
+$("#barClear").onclick = () => { clear(); paintSelection(); };
+$("#barDel").onclick = removeSelected;
 document.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]") || e.defaultPrevented) return;
-  if (document.activeElement.matches("textarea,select,input:not([type=checkbox]),[contenteditable=true]")) return;
-  if (e.ctrlKey || e.metaKey) {
-    if (e.key.toLowerCase() === "a" && visible.length) { e.preventDefault(); selectVisible(true); }
-    return;
+  if (document.activeElement.matches("textarea,select,input:not([type=checkbox])")) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "a" && state.tab !== "trash" && shown.length) {
+    e.preventDefault(); clear(); selectAll(); paintSelection(); return;
   }
-  if (e.altKey || e.repeat) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === "/") { e.preventDefault(); $("#q").focus(); }
-  else if (e.key === "r") load();
-  else if (e.key === "1") switchTab("conv");
-  else if (e.key === "2") switchTab("mem");
-  else if (e.key === "3") switchTab("trash");
-  else if (e.key === "4") switchTab("storage");
-  else if (e.key === "Escape" && selected.size) selectVisible(false);
-  else if (e.key === "Delete" && selected.size) deleteSessions([...selected.values()]);
+  else if (e.key === "Escape" && selected.size) { clear(); paintSelection(); }
+  else if (e.key === "Delete" && selected.size) removeSelected();
 });
-if (!rustPreview) setInterval(() => api("/api/ping").catch(() => {}), 20000);
-if (rustPreview || new URLSearchParams(location.search).has("app")) { $("#quit").remove(); $("#reload").textContent = rustPreview ? "↻ Reset preview" : "↻ Refresh list"; }
+/* Pick up chats made in other apps when you come back to the window. */
+let lastLoad = 0;
+window.addEventListener("focus", () => {
+  if (Date.now() - lastLoad > 5000 && !document.querySelector("dialog[open]") && !selected.size && !renaming) { lastLoad = Date.now(); load(); }
+});
+
+renderFoot();
 render();
+$("#content").replaceChildren(el("div", { class: "empty" }, "Loading…"));
 load().then(async () => {
-  if (!rustPreview || !data.smokeTest) return;
-  const first = allSessions()[0];
+  lastLoad = Date.now();
+  checkUpdate(false);
+  if (!data.smokeTest) return;
+  const first = chats()[0];
   if (first) await api("/api/conversation?project=" + encodeURIComponent(first.project) + "&id=" + encodeURIComponent(first.id));
-  await api("/preview-ready", {rows:document.querySelectorAll(".item").length});
+  await api("/smoke-test-ready", { rows: document.querySelectorAll(".item").length });
 });
 </script>
 </body>
